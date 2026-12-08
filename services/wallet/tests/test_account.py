@@ -1,7 +1,9 @@
 import pytest
 from conftest import ADMIN, JPEG, PASSWORD, TARIRO
 
+from app import providers
 from app.config import settings
+from app.idcard import read_card, read_date
 from app.names import clean_id_number, normalise_phone, same_person
 
 NEW = "+263771112223"
@@ -109,7 +111,7 @@ class TestIdentity:
     def test_somebody_elses_id_goes_to_a_person(self, nyasha, sandbox, eventually):
         sandbox.post("/idswyft/next-result", json={"result": "verified", "name": "TARIRO MOYO"})
         nyasha.check_identity()
-        assert "TARIRO MOYO" in eventually(lambda: nyasha.get("/identity").json()["status"] == "REVIEW" and nyasha.get("/identity").json()["reason"])
+        assert "Tariro Moyo" in eventually(lambda: nyasha.get("/identity").json()["status"] == "REVIEW" and nyasha.get("/identity").json()["reason"])
 
     def test_an_id_that_already_has_an_account_goes_to_a_person(self, nyasha, register, sandbox, eventually):
         for who, status in ((nyasha, "VERIFIED"), (register("Nyasha Banda", NEW), "REVIEW")):
@@ -122,6 +124,16 @@ class TestIdentity:
         nyasha.check_identity()
         eventually(lambda: nyasha.get("/identity").json()["status"] == "REVIEW")
 
+    def test_an_expired_id_is_refused_at_once(self, nyasha, sandbox, eventually):
+        sandbox.post("/idswyft/next-result", json={"result": "hard_rejected"})
+        nyasha.check_identity()
+        assert eventually(lambda: nyasha.get("/identity").json()["status"] == "FAILED" and nyasha.get("/identity").json()["reason"]) == "The ID has expired"
+
+    def test_when_idswyft_never_decides_a_person_takes_over(self, nyasha, eventually, monkeypatch):
+        monkeypatch.setattr(providers, "CHECK_TIMES", 1)     # the stand-in's first answer is always "still working on it"
+        nyasha.check_identity()
+        eventually(lambda: nyasha.get("/identity").json()["status"] == "REVIEW")
+
     def test_only_photos_are_accepted(self, nyasha):
         assert nyasha.check_identity(selfie=b"<script>").json()["code"] == "not_a_photo"
         assert nyasha.check_identity(selfie=JPEG + b"x" * 5 * 1024 * 1024).json()["code"] == "photo_too_large"
@@ -129,6 +141,59 @@ class TestIdentity:
     def test_no_photo_is_kept(self, owner):
         columns = owner.execute("SELECT data_type FROM information_schema.columns WHERE table_schema = 'public'").fetchall()
         assert ("bytea",) not in columns
+
+
+class TestProfile:
+    def test_the_id_fills_in_the_details(self, nyasha, sandbox, eventually):
+        sandbox.post("/idswyft/next-result", json={"result": "verified", "name": "NYASHA GRACE BANDA", "number": "63-123457 C 42"})
+        nyasha.check_identity()
+        eventually(lambda: nyasha.get("/auth/me").json()["verified"])
+        profile = nyasha.get("/profile").json()
+        assert profile["checkedHow"] == "SELFIE"
+        assert profile["details"] == {
+            "idKind": "NATIONAL_ID", "idNumber": "63123457C42", "fullName": "Nyasha Grace Banda", "dateOfBirth": "1994-06-14",
+            "placeOfBirth": "Harare", "villageOfOrigin": "Chiweshe", "dateOfIssue": "2015-03-02",
+        }
+
+    def test_details_an_admin_approves_are_kept(self, nyasha, admin, sandbox, eventually):
+        sandbox.post("/idswyft/next-result", json={"result": "manual_review"})
+        nyasha.check_identity()
+        review = eventually(lambda: admin.get("/staff/reviews").json())[0]
+        assert nyasha.get("/profile").json()["details"] is None
+        admin.post(f"/staff/reviews/{review['id']}", {"decision": "APPROVE"})
+        assert nyasha.get("/profile").json()["details"]["villageOfOrigin"] == "Chiweshe"
+
+    def test_staff_can_see_them_and_looking_is_recorded(self, tariro, teller, admin):
+        them = tariro.get("/auth/me").json()["id"]
+        seen = teller.get(f"/staff/customers/{them}").json()
+        assert (seen["details"]["idNumber"], seen["details"]["dateOfBirth"], seen["checkedBy"]) == ("63123456B42", "1994-06-14", "Ruva Teller")
+        assert seen["wallets"]["USD"] == "2500.00"
+        assert admin.get("/staff/audit").json()[0]["detail"] == f"Looked at the details of Tariro Moyo ({TARIRO})"
+
+    def test_the_database_cannot_be_read_without_the_key(self, owner):
+        dump = " ".join(str(row) for row in owner.execute("SELECT * FROM kyc_checks")) + " ".join(str(row) for row in owner.execute("SELECT * FROM users"))
+        assert "63123456B42" not in dump and "1994" not in dump and "Chiweshe" not in dump
+
+    @pytest.mark.parametrize("wrong", [{"dateOfBirth": "2094-01-01"}, {"dateOfBirth": None}, {"dateOfIssue": "1990-01-01"}, {"idNumber": "63-123456 C 42"}])
+    def test_staff_cannot_record_nonsense(self, teller, nyasha, wrong):
+        them = nyasha.get("/auth/me").json()["id"]
+        good = {"idNumber": "63-123457 C 42", "nameOnId": "Nyasha Banda", "dateOfBirth": "1994-06-14"}
+        assert teller.post(f"/staff/customers/{them}/verify", {**good, **wrong}).status_code == 400
+        assert teller.post(f"/staff/customers/{them}/verify", good).status_code == 200
+
+
+class TestWhereCodesGo:
+    def test_by_whatsapp_if_they_prefer(self, tariro, visitor, sandbox):
+        assert tariro.call("PATCH", "/profile", {"messageChannel": "WHATSAPP"}).json()["messageChannel"] == "WHATSAPP"
+        visitor().post("/auth/reset", {"phone": TARIRO})
+        assert sandbox.get("/sms", params={"to": TARIRO}).json()[0]["channel"] == "WHATSAPP"
+
+    def test_chosen_when_registering(self, visitor, sandbox, code_in):
+        who = visitor()
+        who.post("/auth/register", {"fullName": "Rumbi Gwatidzo", "phone": NEW, "password": "a-password", "channel": "WHATSAPP"})
+        assert sandbox.get("/sms", params={"to": NEW}).json()[0]["channel"] == "WHATSAPP"
+        who.post("/auth/register/confirm", {"phone": NEW, "code": code_in(NEW)})
+        assert who.get("/profile").json()["messageChannel"] == "WHATSAPP"
 
 
 class TestPermissions:
@@ -162,7 +227,7 @@ class TestPermissions:
             for method in operations:
                 url = path.removeprefix("/v1").replace("{tier}", "VERIFIED").replace("{currency}", "ZAR")
                 url = url.replace("{", "").replace("}", "")
-                for name in ("transfer_id", "user_id", "card_id", "top_up_id"):
+                for name in ("transfer_id", "user_id", "card_id", "top_up_id", "voucher_id", "withdrawal_id"):
                     url = url.replace(name, "1")
                 assert visitor().call(method.upper(), url, {}).status_code in (401, 429), (method, path)
 
@@ -216,3 +281,16 @@ def test_id_numbers():
     assert clean_id_number("PASSPORT", "bn 123456") == "BN123456"
 
 
+
+
+def test_reading_an_id_card():
+    text = "REPUBLIC OF ZIMBABWE\nI.D NUMBER: 63-123456 B 42\nSURNAME\nMOYO\nFIRST NAME(S) Tariro Grace\nDate of Birth 14 JUN 1994\nVILLAGE OF ORIGIN: CHIWESHE."
+    read = read_card(text)
+    assert (read["id_number"], read["village_of_origin"], str(read["date_of_birth"])) == ("63123456B42", "Chiweshe", "1994-06-14")
+    assert "place_of_birth" not in read
+    assert read_card("") == {}
+
+
+@pytest.mark.parametrize(("text", "expected"), [("14/06/1994", "1994-06-14"), ("1994-06-14", "1994-06-14"), ("31/02/1994", None), ("", None), (None, None)])
+def test_reading_dates(text, expected):
+    assert (str(read_date(text)) if read_date(text) else None) == expected

@@ -33,7 +33,7 @@ export default function ForgotPage() {
   return (
     <>
       <h1 className="text-[28px] font-bold tracking-[-0.03em]">Choose a new password</h1>
-      <p className="mt-2 text-[15px] text-secondary">{sent ? "If this number has an account, we sent it a code by SMS." : "Also for you if an agent opened your account."}</p>
+      <p className="mt-2 text-[15px] text-secondary">{sent ? "If this number has an account, we sent it a code." : "Also for you if an agent opened your account."}</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         <Field label="Phone number"><input className="glass-input" type="tel" autoComplete="username" required readOnly={sent} value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
         {sent && (

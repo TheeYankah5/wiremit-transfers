@@ -8,7 +8,7 @@ from wiremit_common.kit.ratelimit import hit, rate_limit
 
 from .. import people
 from ..delivery import release_waiting
-from ..schemas import Code, Input, Name, Password, Person, Phone
+from ..schemas import Channel, Code, Input, Name, Password, Person, Phone
 from ..security import (
     COOKIE,
     AnyPerson,
@@ -16,7 +16,7 @@ from ..security import (
     end_all_sessions,
     end_session,
     hash_password,
-    new_code,
+    send_code,
     start_session,
     use_code,
 )
@@ -31,6 +31,7 @@ class Register(Input):
     full_name: Name
     phone: Phone
     password: Password
+    channel: Channel = "SMS"
 
 
 class Confirm(Input):
@@ -51,11 +52,7 @@ class ResetConfirm(Confirm):
     password: Password
 
 
-async def _text_code(request: Request, purpose: str, phone: str, **extra: str) -> dict:
-    await hit(request, "sms_code", phone, fail_closed=True)
-    code = await new_code(request, purpose, phone, extra)
-    await request.app.state.providers.sms(phone, f"Your Wiremit code is {code}. Never give it to anyone, not even to Wiremit.")
-    return {"message": "We sent you a code by SMS"}
+NEVER_SHARE = "Never give this code to anyone, not even to Wiremit."
 
 
 @router.post("/register", status_code=202)
@@ -63,14 +60,16 @@ async def register(body: Register, request: Request, connection: Connection):
     """Step 1 of opening an account: we text a code to the phone."""
     if await one(connection, "SELECT 1 FROM users WHERE phone = %s", (body.phone,)):
         raise ApiError(409, "already_registered", "This phone number already has an account. Sign in instead.")
-    return await _text_code(request, "register", body.phone, name=body.full_name, password=await hash_password(body.password))
+    saved = {"name": body.full_name, "password": await hash_password(body.password), "channel": body.channel}
+    await send_code(request, connection, "register", body.phone, NEVER_SHARE, body.channel, saved)
+    return {"message": "We sent you a code"}
 
 
 @router.post("/register/confirm", status_code=201)
 async def confirm_registration(body: Confirm, request: Request, response: Response, connection: Connection) -> Person:
     """Step 2: the code proves that the phone is theirs. They are signed in."""
     saved = await use_code(request, "register", body.phone, body.code)
-    user_id = await people.open_account(connection, saved["name"], body.phone, saved["password"])
+    user_id = await people.open_account(connection, saved["name"], body.phone, saved["password"], saved["channel"])
     await start_session(connection, response, user_id)
     await connection.commit()
     await release_waiting(connection, request.app.state.providers, body.phone)
@@ -105,8 +104,8 @@ async def sign_out(
 async def reset_password(body: Reset, request: Request, connection: Connection):
     """Forgot your password, or an agent opened your account? We text you a code."""
     if await one(connection, "SELECT 1 FROM users WHERE phone = %s", (body.phone,)):
-        await _text_code(request, "reset", body.phone)
-    return {"message": "If this number has an account, we sent it a code by SMS"}
+        await send_code(request, connection, "reset", body.phone, NEVER_SHARE)
+    return {"message": "If this number has an account, we sent it a code"}
 
 
 @router.post("/reset/confirm")

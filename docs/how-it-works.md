@@ -45,10 +45,24 @@ flowchart TD
 While it waits, the sender can cancel and gets everything back, fee included. Once it is on its way to EcoCash or a bank,
 it is too late.
 
+## Cash in and cash out
+
+**Cash in.** The customer gives an agent cash. The agent's screen shows a **QR code** and a 12-digit code, to print. The
+customer scans it in the app (*Add money*, *Cash, from an agent*) or types the code, and the money is in their wallet. It
+works once. Until then the agent can take it back and return the cash.
+
+**Cash out.** The customer tells the teller how much they want. The teller compares their ID with the account and types the
+amount. A **one-time code** goes to the customer's phone, by SMS or WhatsApp, with the amount in it. They tell the teller the
+code, and the teller hands over the cash. Without the code, nothing leaves the wallet.
+
+Customers can also withdraw to their own EcoCash, bank and so on in the app, again with a code.
+
 ## Checking an ID
 
 In the app: a photo of the ID, then a selfie while turning the head. Both go to [Idswyft](#using-a-real-idswyft), which
-reads the ID, checks that the selfie is a live person, and compares the faces. Wiremit keeps the answer, never the photos.
+reads the ID, checks that the selfie is a live person, and compares the faces. Wiremit keeps the answer and what the ID says
+(full name, ID number, date of birth, place of birth, village of origin, date of issue), encrypted. It never keeps the photos.
+The customer sees these under *My details*. Staff can open them too, and each look is recorded.
 
 | Answer | What happens |
 |---|---|
@@ -62,7 +76,7 @@ reads the ID, checks that the selfie is a live person, and compares the faces. W
 |---|---|---|---|
 | Send, receive, add and change money | yes | | |
 | Virtual cards | once their ID is checked | | |
-| Pay out cash, take deposits, check IDs, open accounts | | yes | yes |
+| Pay out cash, sell vouchers, take deposits, check IDs, open accounts, see customers' details | | yes | yes |
 | Decide on flagged transfers and unsure ID checks | | | yes |
 | Set limits, exchange rates and when to flag | | | yes |
 | Freeze customers and colleagues, add colleagues, read the log | | | yes |
@@ -91,7 +105,8 @@ or CANCELLED. That holds even when somebody uses the brief's API to cancel.
 ## Virtual cards
 
 A card spends from the owner's dollar wallet, up to its own monthly limit. Each time it is used, the card company asks
-Wiremit, with a signed message, and Wiremit says yes or no. The full card number stays with the card company.
+Wiremit, with a signed message, and Wiremit says yes or no. The owner sees the number, expiry date and CVV when the card is
+made, and later with their password. Wiremit does not keep them: they stay with the card company.
 
 ## The sandbox
 
@@ -114,3 +129,5 @@ Put its address and key in `.env`, then run `make up`. Nothing else changes: the
 IDSWYFT_BASE_URL=https://your-idswyft-server
 IDSWYFT_API_KEY=...
 ```
+
+`make idswyft-check` says whether it worked.

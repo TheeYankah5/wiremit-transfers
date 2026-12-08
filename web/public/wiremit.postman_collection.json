@@ -1146,7 +1146,7 @@
       "url": "{{baseUrl}}/v1/staff/customers/{{newUserId}}/verify",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"idKind\": \"PASSPORT\",\n  \"idNumber\": \"AB{{$randomInt}}{{$timestamp}}\",\n  \"nameOnId\": \"Rumbi Gwatidzo\"\n}",
+       "raw": "{\n  \"idKind\": \"PASSPORT\",\n  \"idNumber\": \"AB{{$randomInt}}{{$timestamp}}\",\n  \"nameOnId\": \"Rumbi Gwatidzo\",\n  \"dateOfBirth\": \"1994-06-14\",\n  \"placeOfBirth\": \"Harare\",\n  \"villageOfOrigin\": \"Chiweshe\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -1195,6 +1195,26 @@
         "type": "text/javascript",
         "exec": [
          "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "See all their details",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/customers/{{newUserId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Has a date of birth\", () => pm.expect(pm.response.json().details.dateOfBirth).to.eql(\"1994-06-14\"));"
         ]
        }
       }
@@ -1753,6 +1773,439 @@
       "method": "GET",
       "header": [],
       "url": "{{baseUrl}}/v1/staff/audit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "8. Agent: cash in and cash out",
+   "description": "Rumbi gives the teller cash for a voucher, uses it in the app, and later takes cash out with a code from their phone.",
+   "item": [
+    {
+     "name": "Sign in as the teller, once more",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000010\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sell a voucher for cash",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/vouchers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"currency\": \"USD\",\n  \"amount\": \"75\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"voucherCode\", pm.response.json().code);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sign in as Rumbi again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{newPhone}}\",\n  \"password\": \"rumbis-password\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Use the voucher",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/vouchers/redeem",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"{{voucherCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Use it again: refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/vouchers/redeem",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"{{voucherCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My details",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/profile"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Codes by WhatsApp from now on",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/profile",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"messageChannel\": \"WHATSAPP\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Withdraw to EcoCash",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/withdrawals",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"method\": \"ECOCASH\",\n  \"account\": \"{{newPhone}}\",\n  \"amount\": \"20\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+         "pm.test(\"By WhatsApp\", () => pm.expect(pm.response.json().channel).to.eql(\"WHATSAPP\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the withdrawal code",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/sandbox/sms?to=%2B{{newPhone}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "const code = pm.response.json()[0].text.match(/\\b\\d{6}\\b/)[0];",
+         "pm.collectionVariables.set(\"smsCode\", code);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Confirm the withdrawal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/withdrawals/confirm",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"{{smsCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sign in as the teller for cash out",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000010\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "They want 30 dollars in cash",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/customers/{{newUserId}}/withdrawals",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"currency\": \"USD\",\n  \"amount\": \"30\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"withdrawalId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The customer reads their code",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/sandbox/sms?to=%2B{{newPhone}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "const code = pm.response.json()[0].text.match(/\\b\\d{6}\\b/)[0];",
+         "pm.collectionVariables.set(\"smsCode\", code);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Confirm and pay",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/withdrawals/{{withdrawalId}}/confirm",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"code\": \"{{smsCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
      },
      "event": [
       {

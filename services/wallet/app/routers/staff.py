@@ -3,7 +3,7 @@
 import hmac
 import secrets
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -14,11 +14,26 @@ from wiremit_common.kit.database import Connection, every, one
 from wiremit_common.kit.errors import ApiError
 from wiremit_common.kit.ratelimit import hit, rate_limit
 
-from .. import ledger, people
+from .. import ledger, people, risk, vault
 from ..delivery import deliver, release_waiting
 from ..names import clean_id_number, same_person
-from ..schemas import ApiModel, Code, Currency, IdKind, Input, Money, Name, Password, PathId, Phone
-from ..security import Admin, Staff, end_all_sessions, hash_password, keyed_hash
+from ..schemas import (
+    ApiModel,
+    Channel,
+    Code,
+    Currency,
+    IdDetails,
+    IdKind,
+    Input,
+    Money,
+    Name,
+    Password,
+    PathId,
+    Person,
+    Phone,
+    Profile,
+)
+from ..security import Admin, Staff, end_all_sessions, hash_password, keyed_hash, send_code, use_code
 
 router = APIRouter(prefix="/v1/staff", dependencies=[Depends(rate_limit("read"))])
 TELLER, ADMIN = ["6. Teller"], ["7. Admin"]
@@ -58,8 +73,35 @@ class IdShown(Input):
         return self
 
 
-class WalkIn(IdShown):
+Place = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+
+
+class IdRecorded(IdShown):
+    """All of what the ID says, for opening an account or checking who somebody is."""
+
+    date_of_birth: date
+    place_of_birth: Place | None = None
+    village_of_origin: Place | None = None
+    date_of_issue: date | None = None
+
+    @model_validator(mode="after")
+    def _check_dates(self):
+        if not date(1900, 1, 1) <= self.date_of_birth < (self.date_of_issue or date.today()) <= date.today():
+            raise ValueError("The dates cannot be right: check the date of birth and the date of issue")
+        return self
+
+    def details(self) -> IdDetails:
+        return IdDetails(full_name=self.name_on_id, **self.model_dump(include=set(IdDetails.model_fields)))
+
+
+class WalkIn(IdRecorded):
     phone: Phone
+
+
+class CustomerDetail(Profile):
+    id: int
+    frozen: bool
+    wallets: dict[str, Decimal]
 
 
 class Deposit(Input):
@@ -81,10 +123,10 @@ async def _customer(connection, user_id: int) -> dict:
     return row
 
 
-async def _verify_in_person(connection, staff, user_id: int, shown: IdShown) -> None:
+async def _verify_in_person(connection, staff, user_id: int, shown: IdRecorded) -> None:
     await connection.execute(
-        "INSERT INTO kyc_checks (user_id, method, status, name_on_id, decided_by) VALUES (%s, 'IN_PERSON', 'VERIFIED', %s, %s)",
-        (user_id, shown.name_on_id, staff.id),
+        "INSERT INTO kyc_checks (user_id, method, status, name_on_id, details, decided_by) VALUES (%s, 'IN_PERSON', 'VERIFIED', %s, %s, %s)",
+        (user_id, shown.name_on_id, vault.lock(shown.details()), staff.id),
     )
     await people.mark_verified(connection, user_id, keyed_hash(shown.id_number))
 
@@ -97,6 +139,19 @@ async def find_customers(staff: Staff, connection: Connection, q: Annotated[str,
         connection, _CUSTOMERS + " AND (u.full_name ILIKE %s OR u.phone LIKE %s) ORDER BY u.full_name LIMIT 50", (like, like)
     )
     return [CustomerOut(**row) for row in rows]
+
+
+@router.get("/customers/{user_id}", tags=TELLER)
+async def customer_details(user_id: PathId, staff: Staff, connection: Connection) -> CustomerDetail:
+    """Everything we know about a customer, to compare with the person in front of you. Looking is recorded."""
+    customer = await _customer(connection, user_id)
+    await _log(connection, staff, "VIEW", f"Looked at the details of {customer['full_name']} ({customer['phone']})")
+    return CustomerDetail(
+        **(await people.profile(connection, user_id)).model_dump(),
+        id=user_id,
+        frozen=customer["frozen"],
+        wallets=await ledger.balances(connection, customer["customer_id"]),
+    )
 
 
 @router.post("/customers", status_code=201, tags=TELLER)
@@ -114,11 +169,9 @@ async def register_a_walk_in(body: WalkIn, request: Request, staff: Staff, conne
 
 
 @router.post("/customers/{user_id}/verify", tags=TELLER)
-async def check_id_at_the_counter(user_id: PathId, body: IdShown, request: Request, staff: Staff, connection: Connection) -> CustomerOut:
-    """The customer brought their ID. The name on it must be the name on the account."""
+async def check_id_at_the_counter(user_id: PathId, body: IdRecorded, request: Request, staff: Staff, connection: Connection) -> CustomerOut:
+    """The customer brought their ID. The name on it must be the name on the account. Can be done again, to correct the details."""
     customer = await _customer(connection, user_id)
-    if customer["verified"]:
-        raise ApiError(409, "already_verified", "Their ID has already been checked")
     if not same_person(body.name_on_id, customer["full_name"]):
         raise ApiError(409, "name_mismatch", f"The account belongs to {customer['full_name']}, not {body.name_on_id}")
     await _verify_in_person(connection, staff, user_id, body)
@@ -147,7 +200,158 @@ async def take_a_cash_deposit(user_id: PathId, body: Deposit, request: Request, 
     return {"message": "Deposited"}
 
 
-# ── Teller: paying out cash ─────────────────────────────────────────────────────────────────────────────────────────
+# ── Teller: vouchers (cash in) ──────────────────────────────────────────────────────────────────────────────────────
+
+
+class NewVoucher(Input):
+    currency: Literal["USD", "ZWG", "ZAR"] = "USD"
+    amount: Money
+
+
+class Voucher(ApiModel):
+    id: int
+    currency: Currency
+    amount: Decimal
+    status: Literal["UNUSED", "USED", "VOID"]
+    sold_by: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class VoucherSold(ApiModel):
+    id: int
+    code: str = Field(description="Goes on the paper, with the QR code. It is not kept, so it cannot be shown again.")
+    currency: Currency
+    amount: Decimal
+    expires_at: datetime
+
+
+@router.post("/vouchers", status_code=201, tags=TELLER)
+async def sell_a_voucher(body: NewVoucher, staff: Staff, connection: Connection) -> VoucherSold:
+    """Somebody gives you cash. Give them this code, as a QR code; they scan it in the app to have the money."""
+    if await ledger.in_usd(connection, body.currency, body.amount) > 1000:
+        raise ApiError(400, "invalid_input", "amount: must be worth at most 1,000 USD")
+    code = f"{secrets.randbelow(10**12):012}"
+    row = await one(
+        connection,
+        "INSERT INTO vouchers (code_hash, currency, amount, sold_by) VALUES (%s, %s, %s, %s) RETURNING id, currency, amount, expires_at",
+        (keyed_hash(code), body.currency, body.amount, staff.id),
+    )
+    await ledger.post(
+        connection,
+        "VOUCHER_OUT",
+        str(row["id"]),
+        ("system:CASH", body.currency, -body.amount),
+        ("system:VOUCHERS", body.currency, body.amount),
+    )
+    await _log(connection, staff, "VOUCHER", f"Sold voucher {row['id']} for {body.currency} {body.amount}")
+    return VoucherSold(code=code, **row)
+
+
+@router.get("/vouchers", tags=TELLER)
+async def vouchers(staff: Staff, connection: Connection) -> list[Voucher]:
+    rows = await every(
+        connection, "SELECT v.*, u.full_name AS sold_by FROM vouchers v JOIN users u ON u.id = v.sold_by ORDER BY v.id DESC LIMIT 20"
+    )
+    return [Voucher(**row) for row in rows]
+
+
+@router.post("/vouchers/{voucher_id}/void", tags=TELLER)
+async def take_a_voucher_back(voucher_id: PathId, staff: Staff, connection: Connection) -> dict:
+    """The customer changed their mind, or it was a mistake: cancel the voucher and return the cash."""
+    row = await one(
+        connection, "UPDATE vouchers SET status = 'VOID' WHERE id = %s AND status = 'UNUSED' RETURNING currency, amount", (voucher_id,)
+    )
+    if row is None:
+        raise ApiError(409, "not_unused", "This voucher has already been used or cancelled")
+    await ledger.post(
+        connection,
+        "VOUCHER_VOID",
+        str(voucher_id),
+        ("system:VOUCHERS", row["currency"], -row["amount"]),
+        ("system:CASH", row["currency"], row["amount"]),
+    )
+    await _log(connection, staff, "VOUCHER", f"Took back voucher {voucher_id} and returned {row['currency']} {row['amount']}")
+    return {"message": f"Return {row['currency']} {row['amount']} to the customer"}
+
+
+# ── Teller: withdrawals (cash out) ──────────────────────────────────────────────────────────────────────────────────
+
+
+class NewWithdrawal(Input):
+    currency: Literal["USD", "ZWG", "ZAR"] = "USD"
+    amount: Money
+    channel: Channel | None = Field(None, description="How to send the code. Left out: whichever the customer prefers")
+
+
+class Withdrawal(ApiModel):
+    id: int
+    customer: str
+    currency: Currency
+    amount: Decimal
+    channel: Channel
+
+
+class ConfirmWithdrawal(Input):
+    code: Code
+
+
+@router.post("/customers/{user_id}/withdrawals", status_code=201, tags=TELLER)
+async def start_a_withdrawal(user_id: PathId, body: NewWithdrawal, request: Request, staff: Staff, connection: Connection) -> Withdrawal:
+    """The customer tells you how much cash they want. We send a code to their phone; ask them for it."""
+    customer = await _customer(connection, user_id)
+    if customer["frozen"]:
+        raise ApiError(409, "frozen", "This account is frozen")
+    if not customer["verified"]:
+        raise ApiError(409, "not_verified", "Check their ID first")
+    if (await ledger.balances(connection, customer["customer_id"])).get(body.currency, 0) < body.amount:
+        raise ApiError(409, "not_enough_money", f"They don't have {body.currency} {body.amount}")
+    usd = await ledger.in_usd(connection, body.currency, body.amount)
+    await risk.check_limits(connection, Person(role="CUSTOMER", **customer), usd)
+    row = await one(
+        connection,
+        "INSERT INTO withdrawals (customer_id, currency, amount, usd_value, teller) VALUES (%s, %s, %s, %s, %s) RETURNING *",
+        (customer["customer_id"], body.currency, body.amount, usd, staff.id),
+    )
+    why = f"You are withdrawing {body.currency} {body.amount} in cash. Tell the code to the teller only when you are at the counter."
+    channel = await send_code(request, connection, f"cash-{row['id']}", customer["phone"], why, body.channel)
+    return Withdrawal(customer=customer["full_name"], channel=channel, **row)
+
+
+@router.post("/withdrawals/{withdrawal_id}/confirm", tags=TELLER)
+async def confirm_a_withdrawal(
+    withdrawal_id: PathId, body: ConfirmWithdrawal, request: Request, staff: Staff, connection: Connection
+) -> dict:
+    """The customer told you the code: take the money from their wallet, and hand over the cash."""
+    asked = await one(
+        connection,
+        "SELECT w.*, u.phone, u.frozen, u.id AS user_id FROM withdrawals w JOIN users u USING (customer_id) WHERE w.id = %s AND w.status = 'PENDING'",
+        (withdrawal_id,),
+    )
+    if asked is None:
+        raise ApiError(404, "not_found", f"Withdrawal {withdrawal_id} does not exist, or has been paid")
+    await use_code(request, f"cash-{withdrawal_id}", asked["phone"], body.code)
+    # One at a time per person, like sending: what they may take out is checked again now, not only when they asked.
+    customer = await one(connection, _CUSTOMERS + " AND u.id = %s FOR UPDATE OF u", (asked["user_id"],))
+    if customer["frozen"]:
+        raise ApiError(409, "frozen", "This account is frozen")
+    await risk.check_limits(connection, Person(role="CUSTOMER", **customer), asked["usd_value"])
+    await connection.execute("UPDATE withdrawals SET status = 'PAID', teller = %s WHERE id = %s", (staff.id, withdrawal_id))
+    await ledger.post(
+        connection,
+        "CASH_OUT",
+        str(withdrawal_id),
+        (ledger.customer(asked["customer_id"]), asked["currency"], -asked["amount"]),
+        ("system:CASH", asked["currency"], asked["amount"]),
+    )
+    money = f"{asked['currency']} {asked['amount']}"
+    await _log(connection, staff, "WITHDRAWAL", f"Paid {money} in cash to {customer['full_name']} ({customer['phone']})")
+    await connection.commit()
+    await request.app.state.providers.sms(customer["phone"], f"You withdrew {money} in cash. If this was not you, contact Wiremit now.")
+    return {"message": f"Give {customer['full_name']} {money}"}
+
+
+# ── Teller: paying out what was sent to somebody ─────────────────────────────────────────────────────────────────────────────────────────
 
 
 class ClaimLookUp(Input):

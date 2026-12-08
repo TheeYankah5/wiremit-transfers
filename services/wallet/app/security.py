@@ -11,6 +11,7 @@ from fastapi import Cookie, Depends, Request, Response
 
 from wiremit_common.kit.database import Connection, one
 from wiremit_common.kit.errors import ApiError
+from wiremit_common.kit.ratelimit import hit
 
 from .config import settings
 from .schemas import Person
@@ -120,6 +121,19 @@ async def new_code(request: Request, purpose: str, phone: str, extra: dict[str, 
     async with request.app.state.redis.pipeline(transaction=True) as pipe:
         await pipe.delete(key).hset(key, mapping={"code": keyed_hash(code), "tries": 0, **extra}).expire(key, CODE_MINUTES * 60).execute()
     return code
+
+
+async def send_code(
+    request: Request, connection, purpose: str, phone: str, why: str, channel: str | None = None, extra: dict[str, str] | None = None
+) -> str:
+    """Text somebody a code, by SMS or WhatsApp: whichever is asked for, or else whichever they prefer. Returns which."""
+    await hit(request, "sms_code", phone, fail_closed=True)
+    if channel is None:
+        user = await one(connection, "SELECT message_channel FROM users WHERE phone = %s", (phone,))
+        channel = user["message_channel"] if user else "SMS"
+    code = await new_code(request, purpose, phone, extra or {})
+    await request.app.state.providers.sms(phone, f"{why} Your Wiremit code is {code}.", channel)
+    return channel
 
 
 async def use_code(request: Request, purpose: str, phone: str, code: str) -> dict[str, str]:

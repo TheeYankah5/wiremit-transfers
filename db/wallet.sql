@@ -3,6 +3,7 @@
 --   people      users, sessions, kyc_checks
 --   money       ledger_accounts, ledger_journals, ledger_entries: every cent that moves, moves here
 --   sending     transfer_details, top_ups
+--   agents      vouchers (cash in), withdrawals (cash out)
 --   control     limits, risk_rules, fx_rates, flags, audit_log
 --   cards       cards, card_transactions
 
@@ -19,6 +20,7 @@ CREATE TABLE users (
     verified_at     TIMESTAMPTZ,                -- when their ID was checked; empty = not yet
     id_number_hash  TEXT        UNIQUE,         -- one ID, one account. Hashed: we only ever need to compare it
     frozen          BOOLEAN     NOT NULL DEFAULT false,
+    message_channel TEXT        NOT NULL DEFAULT 'SMS' CHECK (message_channel IN ('SMS', 'WHATSAPP')),     -- where codes go
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK ((role = 'CUSTOMER') = (customer_id IS NOT NULL))
 );
@@ -39,6 +41,7 @@ CREATE TABLE kyc_checks (
     reason         TEXT,
     name_on_id     TEXT,
     id_number_hash TEXT,
+    details        TEXT,       -- what the ID says: number, date of birth, village... Encrypted: see app/vault.py
     provider_ref   TEXT,
     decided_by     BIGINT      REFERENCES users (id),
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -57,10 +60,11 @@ CREATE INDEX kyc_checks_user ON kyc_checks (user_id, created_at DESC);
 --   system:RAILS   what moved through EcoCash, OneMoney, banks and the others
 --   system:CASH    what moved through the tellers' tills
 --   system:CARDS   what was spent with cards
+--   system:VOUCHERS  cash vouchers that agents have sold and nobody has used yet
 
 CREATE TABLE ledger_accounts (
     id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    owner     TEXT          NOT NULL CHECK (owner ~ '^(customer:[0-9]+|system:(HELD|FEES|FX|RAILS|CASH|CARDS))$'),
+    owner     TEXT          NOT NULL CHECK (owner ~ '^(customer:[0-9]+|system:(HELD|FEES|FX|RAILS|CASH|CARDS|VOUCHERS))$'),
     currency  TEXT          NOT NULL CHECK (currency IN ('USD', 'ZWG', 'ZAR', 'GBP')),
     balance   NUMERIC(14,2) NOT NULL DEFAULT 0,
     UNIQUE (owner, currency),
@@ -201,6 +205,35 @@ $$;
 CREATE TRIGGER transfers_settle
     AFTER UPDATE OF status ON transfers
     FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION settle_transfer();
+
+-- ── Agents ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+-- Cash in. A customer gives an agent cash and gets a QR code; whoever scans it in the app first has the money.
+CREATE TABLE vouchers (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code_hash   TEXT          NOT NULL UNIQUE,      -- the code itself is only on the paper
+    currency    TEXT          NOT NULL CHECK (currency IN ('USD', 'ZWG', 'ZAR')),
+    amount      NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+    status      TEXT          NOT NULL DEFAULT 'UNUSED' CHECK (status IN ('UNUSED', 'USED', 'VOID')),
+    sold_by     BIGINT        NOT NULL REFERENCES users (id),
+    used_by     BIGINT        REFERENCES customers (id),
+    created_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ   NOT NULL DEFAULT now() + interval '30 days',
+    CHECK ((status = 'USED') = (used_by IS NOT NULL))
+);
+
+-- Cash out. The teller types the amount, the customer's phone gets a code, and the teller needs that code to pay.
+CREATE TABLE withdrawals (
+    id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id  BIGINT        NOT NULL REFERENCES customers (id),
+    currency     TEXT          NOT NULL CHECK (currency IN ('USD', 'ZWG', 'ZAR')),
+    amount       NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+    usd_value    NUMERIC(12,2) NOT NULL CHECK (usd_value >= 0),     -- counts towards the daily and monthly limits
+    status       TEXT          NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAID')),
+    teller       BIGINT        NOT NULL REFERENCES users (id),
+    created_at   TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE INDEX withdrawals_customer ON withdrawals (customer_id, created_at DESC);
 
 -- ── Control ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 

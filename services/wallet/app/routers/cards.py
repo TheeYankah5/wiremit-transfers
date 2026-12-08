@@ -52,6 +52,10 @@ class Secrets(ApiModel):
     name: str
 
 
+class CardMade(Card):
+    secrets: Secrets = Field(description="Shown now, and again whenever the owner gives their password. We do not keep it.")
+
+
 class Spending(ApiModel):
     id: str
     merchant: str
@@ -99,8 +103,8 @@ async def my_cards(customer: Customer, connection: Connection) -> list[Card]:
 
 
 @router.post("", status_code=201, dependencies=[Depends(rate_limit("money"))])
-async def new_card(body: NewCard, request: Request, customer: ActiveCustomer, connection: Connection) -> Card:
-    """A virtual Mastercard that spends from your USD wallet. Your ID must have been checked."""
+async def new_card(body: NewCard, request: Request, customer: ActiveCustomer, connection: Connection) -> CardMade:
+    """A virtual Mastercard that spends from your USD wallet, with its number and CVV. Your ID must have been checked."""
     if not customer.verified:
         raise ApiError(403, "not_verified", "Check your ID first, then you can have a card")
     await connection.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (customer.id,))
@@ -113,7 +117,7 @@ async def new_card(body: NewCard, request: Request, customer: ActiveCustomer, co
         "INSERT INTO cards (customer_id, issuer_token, label, last4, expires, monthly_limit) VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
         (customer.customer_id, issued["token"], body.label, issued["last4"], issued["expires"], body.monthly_limit),
     )
-    return Card(**row)
+    return CardMade(**row, secrets=await request.app.state.providers.card_details(issued["token"]))
 
 
 @router.patch("/{card_id}", dependencies=[Depends(rate_limit("money"))])

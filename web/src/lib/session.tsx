@@ -62,6 +62,23 @@ export function usePerson() {
   return useSession().person as Person;
 }
 
+const VOUCHER_KEY = "wiremit.voucher";
+
+/** Somebody scanned a voucher with their phone's own camera, but has to sign in first: do not lose it. */
+export function rememberVoucher() {
+  const code = window.location.hash.match(/^#voucher=(\d{12})$/)?.[1];
+  if (code) sessionStorage.setItem(VOUCHER_KEY, code);
+}
+
+/** The voucher in the address or the one remembered, once. */
+export function takeVoucher() {
+  rememberVoucher();
+  const code = sessionStorage.getItem(VOUCHER_KEY) ?? "";
+  sessionStorage.removeItem(VOUCHER_KEY);
+  return code;
+}
+
 export function homeOf(person: Person) {
+  if (person.role === "CUSTOMER" && typeof window !== "undefined" && sessionStorage.getItem(VOUCHER_KEY)) return "/add";
   return { CUSTOMER: "/", TELLER: "/staff", ADMIN: "/staff/overview" }[person.role];
 }

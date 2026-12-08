@@ -8,11 +8,11 @@ from wiremit_common.kit.database import Connection, one
 from wiremit_common.kit.errors import ApiError
 from wiremit_common.kit.ratelimit import hit
 
-from .. import people
+from .. import people, vault
 from ..delivery import release_waiting
 from ..names import same_person
 from ..providers import IdentityResult
-from ..schemas import ApiModel
+from ..schemas import ApiModel, Channel, IdDetails, Input, Profile
 from ..security import Customer, keyed_hash
 
 logger = logging.getLogger("wiremit.wallet")
@@ -26,6 +26,26 @@ class Check(ApiModel):
     status: Literal["NONE", "CHECKING", "VERIFIED", "REVIEW", "FAILED"]
     reason: str | None = None
     created_at: datetime | None = None
+
+
+profile = APIRouter(prefix="/v1/profile", tags=["2. Identity check"])
+
+
+class Preference(Input):
+    message_channel: Channel
+
+
+@profile.get("")
+async def my_profile(person: Customer, connection: Connection) -> Profile:
+    """Everything we know about you: your name and phone number, and what your ID says."""
+    return await people.profile(connection, person.id)
+
+
+@profile.patch("")
+async def change_my_profile(body: Preference, person: Customer, connection: Connection) -> Profile:
+    """Should codes come by SMS or by WhatsApp?"""
+    await connection.execute("UPDATE users SET message_channel = %s WHERE id = %s", (body.message_channel, person.id))
+    return await people.profile(connection, person.id)
 
 
 @router.get("")
@@ -92,15 +112,25 @@ async def _run(app, check_id, user_id: int, full_name: str, front: bytes, selfie
 
 async def _record(connection, providers, check_id, user_id: int, full_name: str, result: IdentityResult) -> None:
     # A pass is only a pass if it is this person's ID, and nobody else's.
-    number = "".join(c for c in (result.number or "").upper() if c.isalnum()) or None
-    if result.status == "VERIFIED" and result.name and not same_person(result.name, full_name):
-        result.status, result.reason = "REVIEW", f"The ID says {result.name}, but the account says {full_name}"
+    details = result.details or IdDetails()
+    number = "".join(c for c in (details.id_number or "").upper() if c.isalnum()) or None
+    if result.status == "VERIFIED" and details.full_name and not same_person(details.full_name, full_name):
+        result.status, result.reason = "REVIEW", f"The ID says {details.full_name}, but the account says {full_name}"
     elif result.status == "VERIFIED" and number and await people.id_belongs_to_someone_else(connection, user_id, number):
         result.status, result.reason = "REVIEW", "This ID already belongs to another account"
 
     await connection.execute(
-        "UPDATE kyc_checks SET status = %s, reason = %s, name_on_id = %s, id_number_hash = %s, provider_ref = %s WHERE id = %s",
-        (result.status, result.reason, result.name, number and keyed_hash(number), result.reference, check_id),
+        "UPDATE kyc_checks SET status = %s, reason = %s, name_on_id = %s, id_number_hash = %s, provider_ref = %s, details = %s WHERE id = %s",
+        (
+            result.status,
+            result.reason,
+            details.full_name,
+            number and keyed_hash(number),
+            result.reference,
+            # Kept only if it may lead to an account: not for a check that failed.
+            vault.lock(details) if result.status != "FAILED" else None,
+            check_id,
+        ),
     )
     if result.status == "VERIFIED":
         phone = await people.mark_verified(connection, user_id, number and keyed_hash(number))

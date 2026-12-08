@@ -27,8 +27,9 @@ class Settings(BaseSettings):
     rate_limit_money: str = "60/min"
     rate_limit_auth: str = "30/min"  # per IP address
     rate_limit_sign_in: str = "5/min"  # per phone number
-    rate_limit_sms_code: str = "5/hour"  # per phone number
+    rate_limit_sms_code: str = "20/hour"  # per phone number
     rate_limit_claim: str = "10/hour"  # wrong or right collection codes, per phone number
+    rate_limit_voucher: str = "10/hour"  # voucher codes tried, per customer
     rate_limit_verify: str = "10/hour"  # identity checks, per person
 
     @property

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { BadgeCheck, Camera, Check, IdCard, ScanFace, ShieldCheck, Store } from "lucide-react";
 import DocumentShot, { type Shot } from "@/components/camera/DocumentShot";
 import LivenessShot, { type LiveSelfie } from "@/components/camera/LivenessShot";
@@ -26,7 +27,7 @@ export default function VerifyPage() {
       <PageHeader title="My ID" subtitle="It keeps your money yours, and the law asks for it." />
       <Load from={check}>
         {(c) => {
-          if (c.status === "VERIFIED") return <Card><EmptyState icon={<BadgeCheck className="size-7" />} title="Your ID has been checked">You can receive money, send up to your full limit, and have virtual cards.</EmptyState></Card>;
+          if (c.status === "VERIFIED") return <Card><EmptyState icon={<BadgeCheck className="size-7" />} title="Your ID has been checked" action={<Link href="/profile" className="btn-brand">See my details</Link>}>You can receive money, send up to your full limit, and have virtual cards.</EmptyState></Card>;
           if (c.status === "CHECKING") return <Card><LoadingBlock label="Checking your photos. This can take a minute." /></Card>;
           if (c.status === "REVIEW") return (
             <div className="space-y-4">

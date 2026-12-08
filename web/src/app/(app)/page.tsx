@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CreditCard, Inbox, Plus, Send, ShieldAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Banknote, CreditCard, Inbox, Plus, Send, ShieldAlert } from "lucide-react";
 import { Alert, Card, EmptyState, Load, StatusBadge } from "@/components/ui";
 import { useApi, type Currency, type Send as Sent, type Wallets } from "@/lib/api";
 import { usePerson } from "@/lib/session";
@@ -12,12 +12,12 @@ type Activity = { id: number; kind: string; currency: Currency; amount: string; 
 const ACTIONS = [
   { href: "/send", label: "Send", icon: Send },
   { href: "/add", label: "Add", icon: Plus },
-  { href: "/change", label: "Change", icon: ArrowLeftRight },
+  { href: "/withdraw", label: "Withdraw", icon: Banknote },
   { href: "/cards", label: "Cards", icon: CreditCard },
 ];
 const KINDS: Record<string, string> = {
   TOP_UP: "Money added", HOLD: "Sent", PAID: "Received", CANCELLED: "Cancelled transfer returned", FAILED: "Failed transfer returned",
-  CONVERT: "Changed currency", CASH_IN: "Cash deposit", CARD: "Card purchase",
+  CONVERT: "Changed currency", CASH_IN: "Cash deposit", CASH_OUT: "Cash withdrawal", VOUCHER_IN: "Cash voucher", CARD: "Card purchase",
 };
 
 export default function HomePage() {

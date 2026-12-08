@@ -3,8 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, BookOpen, CreditCard, Gauge, HandCoins, House, LogOut, Menu, Moon, Plus, Send, ShieldCheck, SlidersHorizontal, Sun, Users, UsersRound, X } from "lucide-react";
-import { homeOf, usePerson, useSession } from "@/lib/session";
+import { ArrowLeftRight, Banknote, BookOpen, CreditCard, Gauge, HandCoins, House, IdCard, LogOut, Menu, Moon, Plus, Send, ShieldCheck, SlidersHorizontal, Sun, Users, UsersRound, X } from "lucide-react";
+import { homeOf, rememberVoucher, usePerson, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import Logo from "./Logo";
 import { LoadingBlock } from "./ui";
@@ -13,9 +13,10 @@ const CUSTOMER = [
   { href: "/", label: "Home", icon: House },
   { href: "/send", label: "Send money", icon: Send },
   { href: "/add", label: "Add money", icon: Plus },
+  { href: "/withdraw", label: "Withdraw", icon: Banknote },
   { href: "/change", label: "Change money", icon: ArrowLeftRight },
   { href: "/cards", label: "Cards", icon: CreditCard },
-  { href: "/verify", label: "My ID", icon: ShieldCheck },
+  { href: "/profile", label: "My details", icon: IdCard },
 ];
 const TELLER = [
   { href: "/staff", label: "Counter", icon: HandCoins },
@@ -39,7 +40,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const wrongPlace = person && (person.role === "CUSTOMER") === pathname.startsWith("/staff");
 
   useEffect(() => {
-    if (person === null) router.replace("/sign-in");
+    if (person === null) {
+      rememberVoucher();
+      router.replace("/sign-in");
+    }
     else if (person && wrongPlace) router.replace(homeOf(person));
   }, [person, wrongPlace, router]);
 
@@ -60,7 +64,7 @@ function Frame({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false); // the sidebar, on phones
   const nav = NAV[person.role];
   // The most exact match: on /staff/customers that is Customers, not Counter.
-  const active = nav.filter((n) => pathname === n.href || (n.href !== "/" && pathname.startsWith(n.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0]?.href ?? (pathname.startsWith("/t/") ? "/" : "");
+  const active = nav.filter((n) => pathname === n.href || (n.href !== "/" && pathname.startsWith(n.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0]?.href ?? (pathname.startsWith("/t/") ? "/" : pathname === "/verify" ? "/profile" : "");
 
   return (
     <div className="app-canvas flex">

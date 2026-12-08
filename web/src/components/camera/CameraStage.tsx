@@ -5,13 +5,14 @@ import { Camera, CameraOff, Flashlight, FlashlightOff, Loader2, RotateCcw, X } f
 import type { Hint, useCamera } from "@/lib/camera";
 import { cn } from "@/lib/utils";
 
-export type GuideShape = "card" | "page" | "plate" | "face";
+export type GuideShape = "card" | "page" | "plate" | "face" | "square";
 
 /** Width-to-height of each frame, and how much of the stage it may take. */
 const GUIDES: Record<GuideShape, { aspect: number; maxW: number; maxH: number }> = {
   card: { aspect: 1.586, maxW: 88, maxH: 46 },   // ID-1 card
   page: { aspect: 0.72, maxW: 84, maxH: 62 },     // A4 page, a little looser
   plate: { aspect: 3.4, maxW: 88, maxH: 24 },     // number plate
+  square: { aspect: 1, maxW: 70, maxH: 50 },      // QR code
   face: { aspect: 0.78, maxW: 66, maxH: 54 },     // head and shoulders
 };
 

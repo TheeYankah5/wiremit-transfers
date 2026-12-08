@@ -118,6 +118,7 @@ def pay_out(rail: Rail, payment: Payment) -> PaymentStatus:
 class Sms(BaseModel):
     to: str = Field(examples=["+263770000001"])
     text: str = Field(max_length=500)
+    channel: str = Field("SMS", pattern="^(SMS|WHATSAPP)$")
 
 
 _inbox: list[dict] = []
@@ -125,7 +126,7 @@ _inbox: list[dict] = []
 
 @app.post("/sandbox/sms", status_code=202, tags=["SMS"])
 def send_sms(sms: Sms):
-    _inbox.append({"to": sms.to, "text": sms.text, "at": time.time()})
+    _inbox.append({"to": sms.to, "text": sms.text, "channel": sms.channel, "at": time.time()})
     del _inbox[:-200]
     return {"status": "sent"}
 
@@ -199,7 +200,7 @@ async def buy_something(token: str, purchase: Purchase):
 
 
 class NextResult(BaseModel):
-    result: str = Field(pattern="^(verified|manual_review|failed)$")
+    result: str = Field(pattern="^(verified|manual_review|failed|hard_rejected)$")
     name: str | None = Field(None, description="The name that was read from the ID", examples=["TARIRO MOYO"])
     number: str | None = Field(None, description="The ID number that was read", examples=["63-123456 B 42"])
 
@@ -211,6 +212,7 @@ class NewCheck(BaseModel):
 
 
 _checks: dict[str, set] = {}
+_asked: set[str] = set()
 _next_result: NextResult | None = None
 
 
@@ -240,21 +242,43 @@ async def _photo(verification_id: str, step: str, photo: UploadFile):
 
 @app.post("/sandbox/idswyft/api/v2/verify/{verification_id}/front-document", tags=["Identity checks (Idswyft stand-in)"])
 async def front(verification_id: str, document: Annotated[UploadFile, File()], document_type: Annotated[str, Form()] = "auto"):
+    global _next_result
+    if _next_result and _next_result.result == "hard_rejected":
+        _checks[verification_id], _next_result = {"rejected"}, None
+        return {"verification_id": verification_id, "status": "HARD_REJECTED"}
     return await _photo(verification_id, "front", document)
 
 
 @app.post("/sandbox/idswyft/api/v2/verify/{verification_id}/live-capture", tags=["Identity checks (Idswyft stand-in)"])
 async def selfie(verification_id: str, selfie: Annotated[UploadFile, File()], liveness_metadata: Annotated[str | None, Form()] = None):
+    if "rejected" in _checks.get(verification_id, ()):
+        raise HTTPException(409, "This verification is over")
     return await _photo(verification_id, "selfie", selfie)
+
+
+def _sample_card(chosen: NextResult) -> str:
+    """The words on a made-up Zimbabwean ID, as they are printed on one."""
+    serial = 10_000_000 + secrets.randbelow(89_999_999)
+    number = chosen.number or f"{str(serial)[:2]}-{str(serial)[2:]} {'ZABCDEFGHJKLMNPQRSTVWXY'[serial % 23]} 42"
+    *first, last = (chosen.name or "").split() or [""]
+    names = [f"SURNAME {last}", f"FIRST NAME {' '.join(first)}"] if chosen.name else []
+    rest = ["DATE OF BIRTH 14/06/1994", "VILLAGE OF ORIGIN CHIWESHE", "PLACE OF BIRTH HARARE", "DATE OF ISSUE 02/03/2015"]
+    return "\n".join(["REPUBLIC OF ZIMBABWE", f"ID NUMBER {number}", *names, *rest])
 
 
 @app.get("/sandbox/idswyft/api/v2/verify/{verification_id}/status", tags=["Identity checks (Idswyft stand-in)"])
 def check_status(verification_id: str):
+    """Like the real one, it needs a moment: the first answer is never the last."""
     global _next_result
     if verification_id not in _checks:
         raise HTTPException(404, "No such verification")
+    if "rejected" in _checks[verification_id]:
+        return {"status": "HARD_REJECTED", "final_result": None, "rejection_reason": "The ID has expired"}
     if _checks[verification_id] != {"front", "selfie"}:
-        return {"verification_id": verification_id, "status": "AWAITING_DOCUMENTS", "final_result": None}
+        return {"status": "AWAITING_DOCUMENTS", "final_result": None}
+    if verification_id not in _asked:
+        _asked.add(verification_id)
+        return {"status": "PROCESSING", "final_result": None}
     chosen, _next_result = _next_result or NextResult(result="verified"), None
     return {
         "verification_id": verification_id,
@@ -262,5 +286,5 @@ def check_status(verification_id: str):
         "final_result": chosen.result,
         "failure_reason": "The face does not match the ID" if chosen.result == "failed" else None,
         "manual_review_reason": "The photo is not clear enough" if chosen.result == "manual_review" else None,
-        "ocr_data": {"full_name": chosen.name, "document_number": chosen.number},
+        "ocr_data": {"raw_text": _sample_card(chosen)},
     }

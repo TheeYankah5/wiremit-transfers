@@ -1,4 +1,4 @@
-.PHONY: up down reset test lint audit queries demo postman logs
+.PHONY: up down reset test lint audit queries demo postman idswyft-check logs
 
 up:             ## Start everything, then open http://localhost:8088
 	@./scripts/init-env.sh
@@ -34,6 +34,9 @@ demo:           ## Walk through the API: create, invalid, cancel, queries, rate 
 postman:        ## Run the Postman collection against the running service
 	@docker run --rm --network wiremit_edge -v "$(CURDIR)/web/public":/etc/newman:ro postman/newman:alpine run wiremit.postman_collection.json \
 		--env-var baseUrl=http://nginx:8080 --env-var "password=$$(grep '^DEMO_PASSWORD=' .env | cut -d= -f2-)"
+
+idswyft-check:  ## Are identity checks connected to a real Idswyft?
+	@docker compose exec -T wallet python -m app.check_idswyft
 
 logs:
 	docker compose logs --follow --tail 50

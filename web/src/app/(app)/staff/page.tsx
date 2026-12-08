@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { Alert, Card, Field, PageHeader, Rows, Submit } from "@/components/ui";
-import IdFields, { NO_ID } from "@/components/IdFields";
+import IdFields, { idBody, NO_ID } from "@/components/IdFields";
+import Vouchers from "@/components/Vouchers";
+import Link from "next/link";
 import { api, useAction, type Currency } from "@/lib/api";
 import { formatMoney } from "@/lib/utils";
 
@@ -13,7 +15,15 @@ export default function CounterPage() {
     <>
       <PageHeader title="Counter" subtitle="For people who come to you." />
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <PayOut />
+        <Vouchers />
+        <div className="space-y-6">
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-[17px] font-semibold">Cash out: withdraw</h2>
+            <p className="mt-1 text-[14px] text-secondary">A customer wants cash from their own wallet. Find them, then choose Withdraw.</p>
+            <Link href="/staff/customers" className="btn-brand mt-4 w-full">Find the customer</Link>
+          </Card>
+          <PayOut />
+        </div>
         <WalkIn />
       </div>
     </>
@@ -36,7 +46,7 @@ function PayOut() {
         setClaim(await api<Claim>("/v1/staff/claims/look-up", { body: { phone, code } }));
         return;
       }
-      setPaid(await api<Claim>("/v1/staff/claims/pay", { body: { phone, code, ...shown } }));
+      setPaid(await api<Claim>("/v1/staff/claims/pay", { body: { phone, code, ...idBody(shown, false) } }));
       reset();
     });
   }
@@ -50,7 +60,7 @@ function PayOut() {
 
   return (
     <Card className="p-5 sm:p-6">
-      <h2 className="text-[17px] font-semibold">Pay out cash</h2>
+      <h2 className="text-[17px] font-semibold">Pay out cash that was sent to them</h2>
       <p className="mt-1 text-[14px] text-secondary">They need their ID and the code from their SMS.</p>
       <form onSubmit={submit} className="mt-5 space-y-4">
         {!claim ? (
@@ -84,7 +94,7 @@ function WalkIn() {
     event.preventDefault();
     action.run(async () => {
       setDone(null);
-      const customer = await api<{ fullName: string }>("/v1/staff/customers", { body: { phone, ...shown } });
+      const customer = await api<{ fullName: string }>("/v1/staff/customers", { body: { phone, ...idBody(shown, true) } });
       setDone(customer.fullName);
       setPhone("");
       setShown(NO_ID);
@@ -96,7 +106,7 @@ function WalkIn() {
       <p className="mt-1 text-[14px] text-secondary">For somebody with their ID. Money that is waiting for them arrives at once.</p>
       <form onSubmit={submit} className="mt-5 space-y-4">
         <Field label="Their phone number"><input className="glass-input" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-        <IdFields value={shown} onChange={setShown} />
+        <IdFields value={shown} onChange={setShown} full />
         {action.error && <Alert tone="error">{action.error}</Alert>}
         {done && <Alert tone="success">{done} has an account. We texted them how to choose a password.</Alert>}
         <Submit busy={action.busy} className="w-full">Open account</Submit>

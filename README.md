@@ -33,7 +33,7 @@ Click a demo account on the sign-in page, or type one of these. The password is 
 | 0770000010 | A teller |
 | 0770000011 | An admin |
 
-Codes and other messages appear under **Demo SMS**, at the bottom right.
+Codes and other messages appear under **Demo messages**, at the bottom right.
 
 `make up` does the same with random passwords. `make reset` goes back to the sample data.
 
@@ -111,7 +111,8 @@ where the time went:
 - **Rate limits:** nginx per IP address, then Redis per action (10 new transfers a minute, 5 sign-in attempts a minute).
 - **Money:** services move it only through one database function, which refuses anything that does not balance.
 - **Sign-in:** slow password hashes, hashed sessions, and cookies that scripts and other sites cannot use.
-- **Privacy:** ID photos, selfies and card numbers are never stored.
+- **Privacy:** ID photos, selfies and card numbers are never stored. What an ID says is encrypted.
+- **Withdrawals:** always need a one-time code from the customer's own phone.
 - **Network:** only nginx can be reached. PostgreSQL and Redis are on a network with no way out.
 - **Database:** the API's login cannot delete anything or change an amount.
 - **Containers:** no root, read-only disk, no Linux privileges.
@@ -122,6 +123,7 @@ where the time went:
 - The brief's five endpoints need no sign-in, because the brief does not mention one. Set `API_KEY` in `.env` to require a
   key. The wallet app always needs a sign-in.
 - Query (b) leaves out FAILED and CANCELLED transfers, because no money moved. Months follow Harare time.
+- The brief's fee is for transfers. Vouchers and cash withdrawals at an agent are free.
 - In query (c), any transfer counts as "sent", even a cancelled one.
 - An unknown customer or recipient in `POST /transfers` is invalid input, so it returns 400. An unknown customer in
   `GET /customers/{id}/transfers` returns 404.

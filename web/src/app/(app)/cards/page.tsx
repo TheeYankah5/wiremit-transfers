@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CreditCard, Eye, Plus, ShoppingBag, Snowflake, Trash2 } from "lucide-react";
+import { Check, Copy, CreditCard, Eye, Plus, ShoppingBag, Snowflake, Trash2 } from "lucide-react";
 import { Alert, Card, Dialog, EmptyState, Field, Load, PageHeader, Submit } from "@/components/ui";
 import { api, useAction, useApi } from "@/lib/api";
 import { usePerson, useSession } from "@/lib/session";
@@ -28,7 +28,7 @@ export default function CardsPage() {
           ? <Card><EmptyState icon={<CreditCard className="size-6" />} title="No cards yet">Make one for subscriptions, another for shopping. You can freeze each whenever you like.</EmptyState></Card>
           : <div className="grid gap-6 md:grid-cols-2">{list.map((c) => <OneCard key={c.id} card={c} owner={person.fullName} onChange={cards.reload} />)}</div>}
       </Load>
-      {adding && <NewCard onClose={() => setAdding(false)} onDone={() => { setAdding(false); cards.reload(); }} />}
+      {adding && <NewCard onClose={() => { setAdding(false); cards.reload(); }} />}
     </>
   );
 }
@@ -61,7 +61,7 @@ function OneCard({ card, owner, onChange }: { card: VirtualCard; owner: string; 
       <p className="mt-4 text-[13px] text-secondary">Spent {formatMoney(card.spentThisMonth)} of {formatMoney(card.monthlyLimit)} this month</p>
       {action.error && <Alert tone="error" className="mt-3">{action.error}</Alert>}
       <div className="mt-3 flex flex-wrap gap-2">
-        {!frozen && <button type="button" onClick={() => (secrets ? setSecrets(null) : setOpen("reveal"))} className="btn-glass !px-3 !py-2 text-[13px]"><Eye className="size-4" /> {secrets ? "Hide" : "Show number"}</button>}
+        {!frozen && <button type="button" onClick={() => (secrets ? setSecrets(null) : setOpen("reveal"))} className="btn-glass !px-3 !py-2 text-[13px]"><Eye className="size-4" /> {secrets ? "Hide" : "Show number and CVV"}</button>}
         <button type="button" disabled={action.busy} onClick={() => set(frozen ? "ACTIVE" : "FROZEN")} className="btn-glass !px-3 !py-2 text-[13px]"><Snowflake className="size-4" /> {frozen ? "Unfreeze" : "Freeze"}</button>
         {options?.sandbox && <button type="button" onClick={() => setOpen("buy")} className="btn-glass !px-3 !py-2 text-[13px]"><ShoppingBag className="size-4" /> Try a purchase</button>}
         <button type="button" onClick={() => setOpen("close")} className="btn-danger !px-3 !py-2 text-[13px]" aria-label="Close this card"><Trash2 className="size-4" /></button>
@@ -90,16 +90,27 @@ function OneCard({ card, owner, onChange }: { card: VirtualCard; owner: string; 
   );
 }
 
-function NewCard({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function NewCard({ onClose }: { onClose: () => void }) {
   const action = useAction();
   const [label, setLabel] = useState("");
   const [limit, setLimit] = useState("500");
+  const [made, setMade] = useState<Secrets | null>(null);
   function submit(event: FormEvent) {
     event.preventDefault();
-    action.run(async () => {
-      await api("/v1/cards", { body: { label, monthlyLimit: limit } });
-      onDone();
-    });
+    action.run(async () => setMade((await api<VirtualCard & { secrets: Secrets }>("/v1/cards", { body: { label, monthlyLimit: limit } })).secrets));
+  }
+  if (made) {
+    return (
+      <Dialog title="Your card is ready" onClose={onClose}>
+        <div className="space-y-2">
+          <Copyable label="Card number" value={made.number} shown={made.number.replace(/(.{4})/g, "$1 ").trim()} />
+          <div className="grid grid-cols-2 gap-2"><Copyable label="Expires" value={made.expires} /><Copyable label="CVV" value={made.cvv} /></div>
+          <Copyable label="Name on card" value={made.name} />
+        </div>
+        <p className="mt-4 text-[13px] text-secondary">Keep these to yourself. You can see them again with &ldquo;Show number and CVV&rdquo; and your password.</p>
+        <button type="button" onClick={onClose} className="btn-brand mt-4 w-full">Done</button>
+      </Dialog>
+    );
   }
   return (
     <Dialog title="New virtual card" onClose={onClose}>
@@ -110,6 +121,21 @@ function NewCard({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         <Submit busy={action.busy} className="w-full">Make the card</Submit>
       </form>
     </Dialog>
+  );
+}
+
+function Copyable({ label, value, shown = value }: { label: string; value: string; shown?: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+  return (
+    <button type="button" onClick={copy} aria-label={`Copy ${label.toLowerCase()}`} className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border bg-surface-alt px-4 py-3 text-left">
+      <span><span className="block text-[12px] text-secondary">{label}</span><span className="font-mono text-[16px] font-semibold text-primary">{shown}</span></span>
+      {copied ? <Check className="size-4 text-brand-600" aria-hidden /> : <Copy className="size-4 text-slate-400" aria-hidden />}
+    </button>
   );
 }
 

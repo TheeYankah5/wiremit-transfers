@@ -20,3 +20,15 @@ export function formatMoney(amount: string | number, currency = "USD") {
   const n = Number(amount);
   return `${n < 0 ? "−" : ""}${SYMBOLS[currency] ?? `${currency} `}${NUMBER.format(Math.abs(n))}`;
 }
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "1994-06-14" -> "14 June 1994" */
+export function formatDay(iso: string) {
+  return DAY.format(new Date(`${iso}T00:00:00Z`));
+}
+
+/** "123456789012" -> "1234 5678 9012" */
+export function inFours(code: string) {
+  return code.replace(/(.{4})(?=.)/g, "$1 ");
+}

@@ -31,11 +31,11 @@ CREATE ROLE wiremit_wallet LOGIN PASSWORD :'wallet_pw';
 GRANT CONNECT ON DATABASE :"db" TO wiremit_wallet;
 GRANT USAGE ON SCHEMA public TO wiremit_wallet;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO wiremit_wallet;
-GRANT INSERT ON customers, recipients, users, sessions, kyc_checks, transfer_details, top_ups, flags, audit_log, cards, card_transactions
-    TO wiremit_wallet;
+GRANT INSERT ON customers, recipients, users, sessions, kyc_checks, transfer_details, top_ups, flags, audit_log, cards, card_transactions,
+    vouchers, withdrawals TO wiremit_wallet;
 GRANT INSERT (customer_id, recipient_id, amount, fee, idempotency_key), UPDATE (status, payout_started_at) ON transfers TO wiremit_wallet;
 GRANT UPDATE (full_name) ON recipients TO wiremit_wallet;
-GRANT UPDATE ON users, kyc_checks, transfer_details, top_ups, flags, cards, limits, risk_rules, fx_rates TO wiremit_wallet;
+GRANT UPDATE ON users, kyc_checks, transfer_details, top_ups, flags, cards, vouchers, withdrawals, limits, risk_rules, fx_rates TO wiremit_wallet;
 GRANT DELETE ON sessions TO wiremit_wallet;
 REVOKE EXECUTE ON FUNCTION ledger_post, settle_transfer FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ledger_post TO wiremit_wallet;

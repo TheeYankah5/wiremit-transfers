@@ -14,7 +14,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app import main, security, seed
+from app import main, providers, security, seed
 from app.config import settings
 from app.delivery import chase_once
 from app.main import app
@@ -57,6 +57,10 @@ def fresh_data(owner, quick_passwords):
     assert owner.execute("SELECT currency, sum(balance) FROM ledger_accounts GROUP BY 1 HAVING sum(balance) <> 0").fetchall() == []
     wrong = "SELECT a.id FROM ledger_accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id GROUP BY a.id HAVING a.balance <> coalesce(sum(e.amount), 0)"
     assert owner.execute(wrong).fetchall() == []
+    # Every unused voucher is covered.
+    unused = "SELECT currency, sum(amount) FROM vouchers WHERE status = 'UNUSED' GROUP BY 1 ORDER BY 1"
+    covered = "SELECT currency, balance FROM ledger_accounts WHERE owner = 'system:VOUCHERS' AND balance <> 0 ORDER BY 1"
+    assert owner.execute(unused).fetchall() == owner.execute(covered).fetchall()
     # And exactly the undecided transfers' money is set aside.
     held = owner.execute("SELECT coalesce(sum(balance), 0) FROM ledger_accounts WHERE owner = 'system:HELD'").fetchone()
     assert held == owner.execute("""SELECT coalesce(sum(t.total), 0) FROM transfers t JOIN transfer_details d ON d.transfer_id = t.id
@@ -66,6 +70,7 @@ def fresh_data(owner, quick_passwords):
 @pytest.fixture(scope="session")
 def running():
     # The loop that chases payments would get in the way of resetting the data, so the tests run it by hand (eventually).
+    providers.CHECK_EVERY_SECONDS = 0.05
     main.chase = lambda pool, providers: asyncio.sleep(0)
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client

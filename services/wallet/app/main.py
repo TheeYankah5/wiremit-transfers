@@ -15,7 +15,7 @@ from wiremit_common.kit.middleware import RequestContext
 from .config import settings
 from .delivery import chase
 from .providers import Providers
-from .routers import auth, cards, general, identity, money, sends, staff
+from .routers import agents, auth, cards, general, identity, money, sends, staff
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 for noisy in ("httpx2", "httpcore2", "httpx", "httpcore"):
@@ -53,6 +53,8 @@ for router in (
     auth.router,
     auth.me,
     identity.router,
+    identity.profile,
+    agents.router,
     money.router,
     sends.router,
     cards.router,

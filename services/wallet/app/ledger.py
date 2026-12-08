@@ -47,3 +47,9 @@ async def convert(connection, source: str, target: str, amount: Decimal) -> tupl
     multiply, divide = target_per_usd * keep_a * keep_b, source_per_usd
     receive = (amount * multiply / divide).quantize(CENT, rounding=ROUND_DOWN)
     return receive, (multiply / divide).quantize(Decimal("0.000001"), rounding=ROUND_DOWN)
+
+
+async def in_usd(connection, currency: str, amount: Decimal) -> Decimal:
+    """What it is worth, for checking limits."""
+    per_usd, _ = await _rate(connection, currency)
+    return (amount / per_usd).quantize(CENT)

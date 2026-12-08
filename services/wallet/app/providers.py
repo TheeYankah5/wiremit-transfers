@@ -1,5 +1,6 @@
 """The outside world: mobile money, banks, SMS, the card issuer and Idswyft."""
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from decimal import Decimal
@@ -9,6 +10,8 @@ import httpx2
 from wiremit_common.kit.errors import ApiError
 
 from .config import settings
+from .idcard import read_card, read_date
+from .schemas import IdDetails
 
 logger = logging.getLogger("wiremit.wallet")
 
@@ -23,9 +26,12 @@ class Outcome:
 class IdentityResult:
     status: str  # VERIFIED, REVIEW or FAILED
     reason: str | None = None
-    name: str | None = None
-    number: str | None = None
+    details: IdDetails | None = None  # what the ID says
     reference: str | None = None
+
+
+CHECK_EVERY_SECONDS = 2
+CHECK_TIMES = 45
 
 
 class Providers:
@@ -69,10 +75,10 @@ class Providers:
 
     # ── SMS ──
 
-    async def sms(self, phone: str, text: str) -> None:
+    async def sms(self, phone: str, text: str, channel: str = "SMS") -> None:
         """A message that does not arrive must never undo the payment it is about."""
         try:
-            await self.http.post(f"{settings.sandbox_url}/sms", json={"to": phone, "text": text})
+            await self.http.post(f"{settings.sandbox_url}/sms", json={"to": phone, "text": text, "channel": channel})
         except httpx2.HTTPError as exc:
             logger.warning("SMS not sent: %s", type(exc).__name__)
 
@@ -99,55 +105,72 @@ class Providers:
 
     async def check_identity(self, reference: str, front: bytes, selfie: bytes, liveness: str | None) -> IdentityResult:
         """
-        Idswyft's four steps: start, photo of the ID, selfie, result. It reads the ID, checks that the selfie is a live
-        person (from the head turn) and that the faces match. If it cannot be reached, a person takes over.
+        Idswyft's steps: start, photo of the ID, selfie, then ask for the result until there is one. It reads the ID, checks
+        that the selfie is a live person (from the head turn) and that the faces match. If it cannot be reached, or does not
+        decide in time, a person takes over: we never turn somebody away because a computer was down.
         """
-        url, headers = f"{settings.idswyft_url}/api/v2/verify", {"X-API-Key": settings.idswyft_api_key}
-        slow = httpx2.Timeout(120)  # reading an ID can take half a minute
+        check = None
         try:
-            started = await self.http.post(
-                f"{url}/initialize",
-                headers=headers,
-                timeout=slow,
-                json={"user_id": reference, "document_type": "national_id", "verification_mode": "identity"},
+            started = await self._idswyft(
+                "POST", "/initialize", json={"user_id": reference, "document_type": "national_id", "verification_mode": "identity"}
             )
-            started.raise_for_status()
-            check = started.json()["verification_id"]
-            (
-                await self.http.post(
-                    f"{url}/{check}/front-document",
-                    headers=headers,
-                    timeout=slow,
-                    data={"document_type": "national_id"},
-                    files={"document": ("id.jpg", front, "image/jpeg")},
-                )
-            ).raise_for_status()
-            (
-                await self.http.post(
-                    f"{url}/{check}/live-capture",
-                    headers=headers,
-                    timeout=slow,
+            check = started["verification_id"]
+            sent = await self._idswyft(
+                "POST",
+                f"/{check}/front-document",
+                data={"document_type": "national_id"},
+                files={"document": ("id.jpg", front, "image/jpeg")},
+            )
+            # An expired ID, say, is refused at once, and then Idswyft does not want the selfie.
+            if sent.get("status") != "HARD_REJECTED":
+                await self._idswyft(
+                    "POST",
+                    f"/{check}/live-capture",
                     data={"liveness_metadata": liveness} if liveness else None,
                     files={"selfie": ("selfie.jpg", selfie, "image/jpeg")},
                 )
-            ).raise_for_status()
-            answer = await self.http.get(f"{url}/{check}/status", headers=headers, timeout=slow)
-            answer.raise_for_status()
-            result = answer.json()
+            for _ in range(CHECK_TIMES):
+                result = await self._idswyft("GET", f"/{check}/status")
+                if result.get("final_result") or result.get("status") == "HARD_REJECTED":
+                    return self._identity_result(check, result)
+                await asyncio.sleep(CHECK_EVERY_SECONDS)
+        except httpx2.HTTPStatusError as exc:
+            logger.error("identity check %s: Idswyft answered %s", reference, exc.response.status_code)
+            if exc.response.status_code in (400, 422):  # it could not use the photo: too dark, blurred, no face...
+                return IdentityResult("FAILED", "Idswyft could not use a photo. Please take them again in good light", reference=check)
         except (httpx2.HTTPError, KeyError, ValueError) as exc:
-            logger.error("identity check %s: %s", reference, exc)
-            return IdentityResult("REVIEW", "The photos could not be checked automatically")
+            logger.error("identity check %s: %s", reference, type(exc).__name__)
+        return IdentityResult("REVIEW", "The photos could not be checked automatically", reference=check)
 
+    async def _idswyft(self, method: str, path: str, **kwargs) -> dict:
+        response = await self.http.request(
+            method,
+            f"{settings.idswyft_url}/api/v2/verify{path}",
+            headers={"X-API-Key": settings.idswyft_api_key},
+            timeout=httpx2.Timeout(120),  # reading an ID can take half a minute
+            **kwargs,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    @staticmethod
+    def _identity_result(check: str, result: dict) -> IdentityResult:
         read = result.get("ocr_data") or {}
-        found = {
-            "name": read.get("full_name") or read.get("name"),
-            "reference": check,
-            "number": read.get("document_number") or read.get("id_number"),
-        }
+        card = read_card(read.get("raw_text") or "")
+        details = IdDetails(
+            id_number=read.get("document_number") or read.get("id_number") or card.get("id_number"),
+            # A Zimbabwean card has surname and first names on separate lines. Our own reading puts them together.
+            full_name=card.get("full_name") or read.get("full_name") or read.get("name"),
+            date_of_birth=read_date(read.get("date_of_birth")) or card.get("date_of_birth"),
+            place_of_birth=read.get("place_of_birth") or card.get("place_of_birth"),
+            village_of_origin=read.get("village_of_origin") or card.get("village_of_origin"),
+            date_of_issue=read_date(read.get("date_of_issue")) or card.get("date_of_issue"),
+        )
         match result.get("final_result"):
             case "verified":
-                return IdentityResult("VERIFIED", **found)
-            case "failed":
-                return IdentityResult("FAILED", result.get("failure_reason") or "The check did not pass", **found)
+                return IdentityResult("VERIFIED", None, details, check)
+            case "manual_review":
+                return IdentityResult("REVIEW", result.get("manual_review_reason") or "A person needs to look", details, check)
             case _:
-                return IdentityResult("REVIEW", result.get("manual_review_reason") or "A person needs to look", **found)
+                reason = result.get("failure_reason") or result.get("rejection_reason") or "The check did not pass"
+                return IdentityResult("FAILED", reason, details, check)

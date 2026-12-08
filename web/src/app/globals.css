@@ -407,3 +407,10 @@
     display: none;
   }
 }
+
+/* Printing a voucher prints the paper, not the page around it. */
+@media print {
+  body:has(.print-me) * { visibility: hidden; }
+  .print-me, .print-me * { visibility: visible !important; }
+  .print-me { position: fixed; inset: 0 auto auto 0; width: 80mm; border: 0 !important; }
+}

@@ -9,7 +9,8 @@ from app.config import settings
 from wiremit_common import signing
 
 STRANGER = "+263773334445"      # has no Wiremit account
-ID = {"idKind": "NATIONAL_ID", "idNumber": "63-123456 B 42"}
+ID = {"idKind": "NATIONAL_ID", "idNumber": "63-123457 C 42"}
+FULL_ID = {**ID, "dateOfBirth": "1994-06-14", "placeOfBirth": "Harare", "villageOfOrigin": "Chiweshe"}
 
 
 class TestSendingToAWallet:
@@ -106,7 +107,7 @@ class TestWhoeverReceives:
 
     def test_or_the_agent_opens_an_account_for_them(self, tariro, teller, visitor, code_in):
         tariro.send(recipientName="Rumbi Gwatidzo", recipientPhone=STRANGER)
-        assert teller.post("/staff/customers", {"phone": STRANGER, **ID, "nameOnId": "Rumbi Gwatidzo"}).json()["verified"] is True
+        assert teller.post("/staff/customers", {"phone": STRANGER, **FULL_ID, "nameOnId": "Rumbi Gwatidzo"}).json()["verified"] is True
         rumbi = visitor()       # chooses a password, with a code to their own phone
         rumbi.post("/auth/reset", {"phone": STRANGER})
         rumbi.post("/auth/reset/confirm", {"phone": STRANGER, "code": code_in(STRANGER), "password": "my-own-choice"})
@@ -116,9 +117,9 @@ class TestWhoeverReceives:
         sent = tariro.send(recipientName="Nyasha Banda", recipientPhone=NYASHA).json()
         assert sent["stage"] == "WAITING_FOR_ID"
         them = nyasha.get("/auth/me").json()["id"]
-        assert teller.post(f"/staff/customers/{them}/verify", {**ID, "nameOnId": "Somebody Else"}).json()["code"] == "name_mismatch"
+        assert teller.post(f"/staff/customers/{them}/verify", {**FULL_ID, "nameOnId": "Somebody Else"}).json()["code"] == "name_mismatch"
         assert nyasha.usd() == "0.00"
-        assert teller.post(f"/staff/customers/{them}/verify", {**ID, "nameOnId": "NYASHA BANDA"}).status_code == 200
+        assert teller.post(f"/staff/customers/{them}/verify", {**FULL_ID, "nameOnId": "NYASHA BANDA"}).status_code == 200
         assert nyasha.usd() == "100.00"
 
     def test_cash_needs_the_code_and_the_right_name(self, tariro, teller, code_in):
@@ -392,8 +393,14 @@ class TestCards:
         assert tariro.post(f"/cards/{card['id']}/reveal", {"password": "wrong"}).status_code == 403
         secret = tariro.post(f"/cards/{card['id']}/reveal", {"password": PASSWORD}).json()
         assert secret["number"].endswith(card["last4"])
+        assert secret == card["secrets"]
         dump = " ".join(str(row) for table in ("cards", "card_transactions") for row in owner.execute(f"SELECT * FROM {table}"))
         assert secret["number"] not in dump     # we never store it
+
+    def test_a_new_card_comes_with_its_number_and_cvv(self, card):
+        secret = card["secrets"]
+        assert secret["number"].endswith(card["last4"])
+        assert len(secret["number"]) == 16 and len(secret["cvv"]) == 3 and secret["expires"] == card["expires"]
 
     def test_the_numbers_cannot_be_real_cards(self, tariro, card):
         number = tariro.post(f"/cards/{card['id']}/reveal", {"password": PASSWORD}).json()["number"]

@@ -18,6 +18,12 @@ export type Send = {
   status: Status; stage: Stage | null; note: string | null; canCancel: boolean; createdAt: string;
 };
 
+export type IdDetails = { idKind: string; idNumber: string | null; fullName: string | null; dateOfBirth: string | null; placeOfBirth: string | null; villageOfOrigin: string | null; dateOfIssue: string | null };
+export type Profile = {
+  fullName: string; phone: string; messageChannel: "SMS" | "WHATSAPP"; customerSince: string; verifiedAt: string | null;
+  checkedHow: "SELFIE" | "IN_PERSON" | null; checkedBy: string | null; details: IdDetails | null;
+};
+
 /** An error whose message is fit to show: the API writes them in plain words. */
 export class ApiError extends Error {
   constructor(

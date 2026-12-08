@@ -1,6 +1,6 @@
 """Types the endpoints share. Names are camelCase outside and snake_case inside."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -59,6 +59,34 @@ class ApiModel(BaseModel):
 
 class Input(ApiModel):
     model_config = ConfigDict(extra="forbid")
+
+
+Channel = Literal["SMS", "WHATSAPP"]
+
+
+class IdDetails(ApiModel):
+    """What somebody's ID says. Anything that could not be read is empty."""
+
+    id_kind: IdKind = "NATIONAL_ID"
+    id_number: str | None = None
+    full_name: str | None = None
+    date_of_birth: date | None = None
+    place_of_birth: str | None = None
+    village_of_origin: str | None = None
+    date_of_issue: date | None = None
+
+
+class Profile(ApiModel):
+    """Everything we know about a customer."""
+
+    full_name: str
+    phone: str
+    message_channel: Channel
+    customer_since: datetime
+    verified_at: datetime | None
+    checked_how: Literal["SELFIE", "IN_PERSON"] | None
+    checked_by: str | None = Field(description="The colleague who checked their ID, if a person did")
+    details: IdDetails | None
 
 
 class Person(ApiModel):
