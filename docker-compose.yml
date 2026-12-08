@@ -1,0 +1,130 @@
+# The whole system with one command:  docker compose up --build   (first: cp .env.example .env)
+#
+#   browser -> nginx -+-> web         Next.js
+#                     +-> api         FastAPI   -+-> db     PostgreSQL
+#                     +-> backoffice  Django    -+-> redis  rate limits
+#
+# Only nginx can be reached from outside, and only from this computer. db and redis sit on a network with no way out.
+name: wiremit
+
+# For our own containers: not root, a read-only disk, no Linux privileges, limited memory.
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 512m
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+x-backoffice: &backoffice
+  <<: *hardened
+  build: {context: ., dockerfile: services/backoffice/Dockerfile}
+  image: wiremit-backoffice
+  networks: [edge, data]
+
+x-backoffice-env: &backoffice-env
+  DB_HOST: db
+  DB_NAME: ${POSTGRES_DB:-wiremit}
+  DB_USER: wiremit_backoffice
+  DB_PASSWORD: ${BACKOFFICE_DB_PASSWORD:?Run cp .env.example .env first}
+  REDIS_URL: redis://redis:6379/0
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run cp .env.example .env first}
+  RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-5/min}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wiremit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run cp .env.example .env first}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Run cp .env.example .env first}
+      BACKOFFICE_DB_PASSWORD: ${BACKOFFICE_DB_PASSWORD:?Run cp .env.example .env first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL runs these in order, once, when the database is first created.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./db/roles.sh:/docker-entrypoint-initdb.d/03-roles.sh:ro
+      - ./db/queries.sql:/queries.sql:ro
+    healthcheck:
+      # -h localhost: the first-run setup listens only on a socket, so this waits until schema and data are loaded.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d ${POSTGRES_DB:-wiremit}"]
+      interval: 2s
+      retries: 60
+    security_opt: ["no-new-privileges:true"]
+    networks: [data]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb"]     # only holds rate-limit counters: nothing to save
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+    security_opt: ["no-new-privileges:true"]
+    networks: [data]
+    restart: unless-stopped
+
+  api:
+    <<: *hardened
+    build: {context: ., dockerfile: services/api/Dockerfile}
+    image: wiremit-api
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:-wiremit}
+      DB_USER: wiremit_api
+      DB_PASSWORD: ${API_DB_PASSWORD:?Run cp .env.example .env first}
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_CREATE: ${RATE_LIMIT_CREATE:-10/min}
+      RATE_LIMIT_CANCEL: ${RATE_LIMIT_CANCEL:-20/min}
+      RATE_LIMIT_READ: ${RATE_LIMIT_READ:-240/min}
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [edge, data]
+
+  # Runs once and stops: makes Django's own tables and the first staff login.
+  backoffice-setup:
+    <<: *backoffice
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_admin"]
+    environment:
+      <<: *backoffice-env
+      BACKOFFICE_ADMIN_USER: ${BACKOFFICE_ADMIN_USER:-admin}
+      BACKOFFICE_ADMIN_PASSWORD: ${BACKOFFICE_ADMIN_PASSWORD:?Run cp .env.example .env first}
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  backoffice:
+    <<: *backoffice
+    environment: *backoffice-env
+    depends_on:
+      backoffice-setup: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  web:
+    <<: *hardened
+    build: ./web
+    image: wiremit-web
+    networks: [edge]
+
+  nginx:
+    <<: *hardened
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    volumes: ["./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+      backoffice: {condition: service_healthy}
+      web: {condition: service_healthy}
+    networks: [edge]
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  pgdata:

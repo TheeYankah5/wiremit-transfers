@@ -10,6 +10,18 @@ from starlette.exceptions import HTTPException
 logger = logging.getLogger("wiremit.api")
 
 
+# Pydantic's own words ("Input should be a valid decimal") are for programmers. These are for whoever reads the message.
+_PLAIN_WORDS = {
+    "missing": "is required",
+    "decimal_type": "must be a number",
+    "decimal_parsing": "must be a number",
+    "finite_number": "must be a number",
+    "int_type": "must be a whole number",
+    "int_parsing": "must be a whole number",
+    "extra_forbidden": "is not a field you can set",
+}
+
+
 class ApiError(Exception):
     """Raise this to answer with a clear error."""
 
@@ -35,7 +47,7 @@ async def _invalid_input(request: Request, exc: RequestValidationError):
             continue
         # loc is e.g. ("body", "amount"); a missing body is just ("body",)
         field = ".".join(str(part) for part in error["loc"][1:]) or "body"
-        errors[field] = error["msg"].removeprefix("Value error, ")
+        errors[field] = _PLAIN_WORDS.get(error["type"], error["msg"].removeprefix("Value error, "))
     message = "; ".join(f"{field}: {text}" for field, text in errors.items())
     return _respond(request, 400, "invalid_input", message, errors)
 

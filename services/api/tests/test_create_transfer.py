@@ -43,10 +43,16 @@ def test_invalid_amounts_are_refused(client, owner, amount):
     assert count(owner) == before
 
 
-def test_the_message_says_what_is_wrong(client):
-    body = client.post("/transfers", json={**VALID, "amount": 5}).json()
-    assert body["code"] == "invalid_input"
-    assert body["message"] == "amount: must be between 10 and 1,000 USD"
+@pytest.mark.parametrize(("change", "message"), [
+    ({"amount": 5}, "amount: must be between 10 and 1,000 USD"),
+    ({"amount": 10.005}, "amount: must have at most 2 decimal places"),
+    ({"amount": "ten"}, "amount: must be a number"),
+    ({"customerId": "one"}, "customerId: must be a whole number"),
+    ({"fee": 0}, "fee: is not a field you can set"),
+])
+def test_the_message_says_what_is_wrong(client, change, message):
+    body = client.post("/transfers", json={**VALID, **change}).json()
+    assert (body["code"], body["message"]) == ("invalid_input", message)
 
 
 @pytest.mark.parametrize("field", ["customerId", "recipientId", "amount"])
