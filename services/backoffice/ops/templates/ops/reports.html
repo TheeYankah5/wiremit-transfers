@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Reports</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  {% for report in reports %}
+  <div class="module">
+    <h2>{{ report.title }}</h2>
+    <table>
+      <thead><tr>{% for column in report.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in report.rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+        {% empty %}<tr><td colspan="{{ report.columns|length }}">Nothing to show.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

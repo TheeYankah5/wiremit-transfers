@@ -1,0 +1,4 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></div>{% endblock %}
+{% block userlinks %}<a href="{% url 'reports' %}">Reports</a> / {{ block.super }}{% endblock %}

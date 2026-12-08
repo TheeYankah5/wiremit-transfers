@@ -40,3 +40,16 @@ services:
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
+
+  backoffice-tests:
+    build: {context: ., dockerfile: services/backoffice/Dockerfile, target: test}
+    environment:
+      DB_HOST: db
+      DB_NAME: wiremit_test
+      DB_USER: postgres                 # Django's test runner makes its own database, which needs the owner login
+      DB_PASSWORD: test-only
+      DJANGO_SECRET_KEY: test-only
+      REDIS_URL: redis://redis:6379/1
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
