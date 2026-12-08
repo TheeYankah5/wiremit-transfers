@@ -1,0 +1,42 @@
+# The test suites, on a throwaway database and Redis that are never saved to disk.  make test
+name: wiremit-test
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: wiremit_test
+      POSTGRES_PASSWORD: test-only
+      API_DB_PASSWORD: test-only-api
+      BACKOFFICE_DB_PASSWORD: test-only-backoffice
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./db/roles.sh:/docker-entrypoint-initdb.d/03-roles.sh:ro
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      # -h localhost: the image's first-run setup listens only on a socket, so this waits until setup has finished.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d wiremit_test"]
+      interval: 1s
+      retries: 60
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      retries: 30
+
+  api-tests:
+    build: {context: ., dockerfile: services/api/Dockerfile, target: test}
+    environment:
+      DB_HOST: db
+      DB_NAME: wiremit_test
+      DB_USER: wiremit_api
+      DB_PASSWORD: test-only-api
+      POSTGRES_PASSWORD: test-only      # only the test fixtures use this, to reset the data
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
