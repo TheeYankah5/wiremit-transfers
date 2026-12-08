@@ -17,13 +17,14 @@ from ..security import (
     end_session,
     hash_password,
     new_code,
-    signed_in,
     start_session,
     use_code,
 )
 
 # Guessing is the danger here, so when attempts cannot be counted, they are refused.
 router = APIRouter(prefix="/v1/auth", tags=["1. Account"], dependencies=[Depends(rate_limit("auth", fail_closed=True))])
+# Every page asks this, and there is nothing to guess, so it must not use up the attempts above.
+me = APIRouter(prefix="/v1/auth", tags=["1. Account"], dependencies=[Depends(rate_limit("read"))])
 
 
 class Register(Input):
@@ -121,6 +122,6 @@ async def confirm_reset(body: ResetConfirm, request: Request, response: Response
     return Person(**row)
 
 
-@router.get("/me", dependencies=[Depends(signed_in)])
+@me.get("/me")
 async def who_am_i(person: AnyPerson) -> Person:
     return person

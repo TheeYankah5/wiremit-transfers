@@ -18,11 +18,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { data: options } = useApi<Options>("/v1/options");
 
   const refresh = useCallback(async () => {
-    try {
-      setPerson(await api<Person>("/v1/auth/me"));
-    } catch (e) {
-      if ((e as ApiError).status === 401) setPerson(null);
-      else setPerson((old) => old ?? null);
+    for (;;) {
+      try {
+        return setPerson(await api<Person>("/v1/auth/me"));
+      } catch (e) {
+        if ((e as ApiError).status === 401) return setPerson(null);
+        // A hiccup does not mean that they are signed out. Ask again.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
     }
   }, []);
 

@@ -1,6 +1,7 @@
 import pytest
 from conftest import ADMIN, JPEG, PASSWORD, TARIRO
 
+from app.config import settings
 from app.names import clean_id_number, normalise_phone, same_person
 
 NEW = "+263771112223"
@@ -55,6 +56,10 @@ class TestSigningIn:
         codes = [visitor().post("/auth/sign-in", {"phone": TARIRO, "password": "wrong-password"}).status_code for _ in range(6)]
         assert codes == [401] * 5 + [429]
 
+    def test_looking_who_you_are_does_not_use_up_sign_in_attempts(self, tariro, visitor):
+        assert {tariro.get("/auth/me").status_code for _ in range(40)} == {200}
+        assert visitor().post("/auth/sign-in", {"phone": TARIRO, "password": PASSWORD}).status_code == 200
+
     def test_the_cookie_is_protected(self, visitor):
         cookie = visitor().post("/auth/sign-in", {"phone": TARIRO, "password": PASSWORD}).headers["set-cookie"]
         assert "HttpOnly" in cookie and "SameSite=strict" in cookie
@@ -79,6 +84,13 @@ class TestSigningIn:
         answers = [visitor().post("/auth/reset", {"phone": phone}) for phone in (TARIRO, NEW)]
         assert answers[0].status_code == answers[1].status_code
         assert answers[0].json() == answers[1].json()
+
+
+class TestDemoPassword:
+    @pytest.mark.parametrize(("sandbox", "shown"), [(True, PASSWORD), (False, None)])
+    def test_it_is_shown_only_in_the_sandbox(self, visitor, monkeypatch, sandbox, shown):
+        monkeypatch.setattr(settings, "sandbox", sandbox)
+        assert visitor().get("/options").json()["demoPassword"] == shown
 
 
 class TestIdentity:
@@ -106,7 +118,6 @@ class TestIdentity:
             eventually(lambda who=who, status=status: who.get("/identity").json()["status"] == status)
 
     def test_when_idswyft_is_down_a_person_takes_over(self, nyasha, eventually, monkeypatch):
-        from app.config import settings
         monkeypatch.setattr(settings, "idswyft_base_url", "http://localhost:1")
         nyasha.check_identity()
         eventually(lambda: nyasha.get("/identity").json()["status"] == "REVIEW")

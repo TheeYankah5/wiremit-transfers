@@ -48,7 +48,17 @@ app = FastAPI(
 )
 app.add_middleware(RequestContext)
 errors.install(app)
-for router in (general.router, auth.router, identity.router, money.router, sends.router, cards.router, cards.webhooks, staff.router):
+for router in (
+    general.router,
+    auth.router,
+    auth.me,
+    identity.router,
+    money.router,
+    sends.router,
+    cards.router,
+    cards.webhooks,
+    staff.router,
+):
     app.include_router(router)
 
 

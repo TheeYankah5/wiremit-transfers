@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     # The providers. Out of the box they are all pretend (services/sandbox).
     sandbox: bool = True
+    demo_password: str = ""  # the demo accounts' password, shown on the sign-in page. Sandbox only
     sandbox_url: str = "http://sandbox:8000/sandbox"
     # Identity checks: set both to use a real Idswyft server instead of the pretend one.
     idswyft_base_url: str = ""

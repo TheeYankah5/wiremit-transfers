@@ -26,7 +26,7 @@ export default function DevelopersPage() {
         ))}
       </ul>
       <h2 className="mt-8 text-[18px] font-semibold">Postman</h2>
-      <p className="mt-1 text-[14px] text-secondary">Import this file into Postman, set <code className="font-mono">password</code> to your <code className="font-mono">DEMO_PASSWORD</code>, and run the folders from top to bottom.</p>
+      <p className="mt-1 text-[14px] text-secondary">Import this file into Postman, and run the folders from top to bottom.</p>
       <a href="/wiremit.postman_collection.json" download className="btn-brand mt-4"><Download className="size-4" /> Postman collection</a>
       <p className="mt-8 text-[14px]"><Link href="/" className="text-secondary hover:underline">Back to the app</Link></p>
     </>

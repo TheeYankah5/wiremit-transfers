@@ -27,6 +27,10 @@ export default function SignInPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    signIn(phone, password);
+  }
+
+  function signIn(phone: string, password: string) {
     action.run(async () => signedIn(await api<Person>("/v1/auth/sign-in", { body: { phone, password } })));
   }
 
@@ -43,12 +47,13 @@ export default function SignInPage() {
         <Link href="/register" className="font-semibold text-brand-700 hover:underline">Open an account</Link>
         <Link href="/forgot" className="text-secondary hover:underline">Forgot password</Link>
       </p>
-      {options?.sandbox && (
+      {options?.demoPassword && (
         <div className="mt-10 rounded-2xl border p-4">
-          <p className="text-[13px] text-secondary">Demo accounts. The password is <code className="font-mono">DEMO_PASSWORD</code> in <code className="font-mono">.env</code>.</p>
+          <p className="text-[13px] text-secondary">Try a demo account: click one to sign in.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {DEMO.map((d) => <button key={d.phone} type="button" onClick={() => setPhone(d.phone)} className="btn-glass !px-3 !py-1.5 text-[13px]">{d.who}</button>)}
+            {DEMO.map((d) => <button key={d.phone} type="button" disabled={action.busy} onClick={() => signIn(d.phone, options.demoPassword!)} className="btn-glass !px-3 !py-1.5 text-[13px]">{d.who}</button>)}
           </div>
+          <p className="mt-3 text-[13px] text-secondary">To type it yourself, the password is <code className="select-all font-mono font-semibold text-primary">{options.demoPassword}</code></p>
         </div>
       )}
     </>

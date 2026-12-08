@@ -7,7 +7,7 @@ export type Status = "PENDING" | "PAID" | "FAILED" | "CANCELLED";
 export type Stage = "AWAITING_PAYMENT" | "IN_REVIEW" | "WAITING_FOR_ACCOUNT" | "WAITING_FOR_ID" | "READY_TO_COLLECT" | "SENDING";
 export type Person = { id: number; role: "CUSTOMER" | "TELLER" | "ADMIN"; customerId: number | null; fullName: string; phone: string; verified: boolean; frozen: boolean };
 export type Method = { code: string; label: string; currencies: Currency[] };
-export type Options = { sandbox: boolean; methods: Method[] };
+export type Options = { sandbox: boolean; demoPassword: string | null; methods: Method[] };
 export type Wallets = {
   wallets: { currency: Currency; balance: string }[];
   limits: { perTransfer: string; perDay: string; perMonth: string; today: string; month: string };

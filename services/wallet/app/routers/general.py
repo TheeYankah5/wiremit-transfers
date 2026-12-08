@@ -29,6 +29,7 @@ class MethodOut(ApiModel):
 
 class Options(ApiModel):
     sandbox: bool
+    demo_password: str | None
     methods: list[MethodOut]
 
 
@@ -46,5 +47,7 @@ async def health(request: Request):
 async def options() -> Options:
     """The ways to send and receive money, and whether this is the sandbox."""
     return Options(
-        sandbox=settings.sandbox, methods=[MethodOut(code=c, label=label, currencies=CURRENCIES[c]) for c, label in _METHODS.items()]
+        sandbox=settings.sandbox,
+        demo_password=settings.demo_password if settings.sandbox else None,
+        methods=[MethodOut(code=c, label=label, currencies=CURRENCIES[c]) for c, label in _METHODS.items()],
     )

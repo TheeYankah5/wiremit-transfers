@@ -23,7 +23,8 @@ The first start takes a few minutes. It loads the schema and sample data by itse
 | http://localhost:8088/developers | All API documentation, and the Postman collection |
 | http://localhost:8088/backoffice/ | Staff back office. The login is in `.env` |
 
-Sign in to the web app with one of these. The password is `DEMO_PASSWORD` in `.env`.
+Click a demo account on the sign-in page, or type one of these. The password is `demo-password`, unless you changed it in
+`.env`.
 
 | Phone | Who |
 |---|---|

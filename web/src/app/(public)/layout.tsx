@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Banknote, CreditCard, Smartphone } from "lucide-react";
 import Logo from "@/components/Logo";
+import Ready from "@/components/Ready";
 
 const POINTS = [
   { icon: Smartphone, text: "Send to any phone number, whether or not they have Wiremit" },
@@ -29,7 +30,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main className="flex flex-col justify-center px-5 py-10 sm:px-10">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 lg:hidden"><Logo /></div>
-          {children}
+          <Ready>{children}</Ready>
         </div>
       </main>
     </div>
