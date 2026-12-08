@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 import redis
-from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.db import connection
 
@@ -16,7 +15,12 @@ def django_db_setup(django_db_setup, django_db_blocker):
 
 
 @pytest.fixture(autouse=True)
-def fresh_limits():
+def quick_and_steady(settings):
+    """The tests must not depend on how fast the machine is."""
+    # Real password hashing is slow on purpose. Nothing here is worth protecting.
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    # With 5/min, a slow machine earns a new attempt (one every 12 seconds) in the middle of a test.
+    settings.LOGIN_RATE_LIMIT = "5/hour"
     redis.from_url(settings.REDIS_URL).flushdb()
 
 

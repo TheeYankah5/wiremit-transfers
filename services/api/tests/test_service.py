@@ -1,6 +1,7 @@
 """Health, rate limits, security headers, and what happens when something breaks."""
-import asyncio
+import time
 from decimal import Decimal
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -49,33 +50,33 @@ def test_other_endpoints_when_the_database_is_down(client, broken_database):
 
 class TestRateLimit:
     def test_too_many_transfers_are_refused(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "rate_limit_create", "3/min")
+        monkeypatch.setattr(settings, "rate_limit_create", "3/hour")
         codes = [client.post("/transfers", json=VALID).status_code for _ in range(5)]
         assert codes == [201, 201, 201, 429, 429]
 
     def test_a_refusal_says_when_to_retry(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "rate_limit_create", "1/min")
+        monkeypatch.setattr(settings, "rate_limit_create", "1/hour")
         client.post("/transfers", json=VALID)
         response = client.post("/transfers", json=VALID)
         assert response.json()["code"] == "rate_limited"
-        assert 1 <= int(response.headers["retry-after"]) <= 60
+        assert 1 <= int(response.headers["retry-after"]) <= 3600
 
     def test_a_refused_request_saves_nothing(self, client, owner, monkeypatch):
-        monkeypatch.setattr(settings, "rate_limit_create", "1/min")
+        monkeypatch.setattr(settings, "rate_limit_create", "1/hour")
         client.post("/transfers", json=VALID)
         before = owner.execute("SELECT count(*) FROM transfers").fetchone()
         client.post("/transfers", json=VALID)
         assert owner.execute("SELECT count(*) FROM transfers").fetchone() == before
 
     def test_the_allowance_comes_back(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "rate_limit_create", "5/sec")
-        while client.post("/transfers", json=VALID).status_code == 201:
-            pass
-        client.portal.call(asyncio.sleep, 0.3)
+        monkeypatch.setattr(settings, "rate_limit_create", "1/hour")
+        assert [client.post("/transfers", json=VALID).status_code for _ in range(2)] == [201, 429]
+        an_hour_later = time.time() + 3601
+        monkeypatch.setattr("app.ratelimit.time", SimpleNamespace(time=lambda: an_hour_later))
         assert client.post("/transfers", json=VALID).status_code == 201
 
     def test_callers_have_separate_allowances(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "rate_limit_create", "1/min")
+        monkeypatch.setattr(settings, "rate_limit_create", "1/hour")
         callers = ["10.0.0.1", "10.0.0.1", "10.0.0.2"]
         codes = [client.post("/transfers", json=VALID, headers={"X-Real-IP": ip}).status_code for ip in callers]
         assert codes == [201, 429, 201]
