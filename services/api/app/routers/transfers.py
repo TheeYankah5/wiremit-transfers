@@ -3,10 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Response
 
 from wiremit_common.fees import calculate_fee
+from wiremit_common.kit.database import Connection
+from wiremit_common.kit.errors import ApiError
+from wiremit_common.kit.ratelimit import rate_limit
 
-from ..database import Connection
-from ..errors import ApiError
-from ..ratelimit import rate_limit
 from ..schemas import Amount, PathId, QuoteOut, TransferIn, TransferOut
 
 router = APIRouter(tags=["Transfers"])
@@ -83,12 +83,18 @@ async def cancel_transfer(transfer_id: PathId, connection: Connection) -> Transf
     # Check and change in one statement. "Read the status, then update it" leaves a gap in which the back office could
     # mark the transfer PAID, and we would cancel money that has already gone.
     row = await (await connection.execute(
-        f"UPDATE transfers SET status = 'CANCELLED' WHERE id = %s AND status = 'PENDING' RETURNING {COLUMNS}",
+        f"""
+        UPDATE transfers SET status = 'CANCELLED'
+        WHERE id = %s AND status = 'PENDING' AND payout_started_at IS NULL
+        RETURNING {COLUMNS}
+        """,
         (transfer_id,),
     )).fetchone()
     if row is None:
         current = await (await connection.execute("SELECT status FROM transfers WHERE id = %s", (transfer_id,))).fetchone()
         if current is None:
             raise ApiError(404, "not_found", f"Transfer {transfer_id} does not exist")
+        if current["status"] == "PENDING":
+            raise ApiError(409, "being_paid", f"Transfer {transfer_id} is being paid out right now, so it cannot be cancelled")
         raise ApiError(409, "not_pending", f"Only a PENDING transfer can be cancelled. Transfer {transfer_id} is {current['status']}")
     return TransferOut(**row)

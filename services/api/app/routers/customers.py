@@ -2,10 +2,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from ..database import Connection
-from ..errors import ApiError
-from ..ratelimit import rate_limit
-from ..schemas import PathId, PersonOut, Status, TransferOut
+from wiremit_common.kit.database import Connection
+from wiremit_common.kit.errors import ApiError
+from wiremit_common.kit.ratelimit import rate_limit
+
+from ..schemas import PathId, Status, TransferOut
 from .transfers import COLUMNS
 
 router = APIRouter(tags=["Customers"], dependencies=[Depends(rate_limit("read"))])
@@ -38,21 +39,3 @@ async def list_transfers(
     )).fetchall()
     response.headers["X-Total-Count"] = str(total["n"])
     return [TransferOut(**row) for row in rows]
-
-
-# The two lists below are not in the brief. The web app needs them to offer people to choose from. They give out names
-# and ids only, never phone numbers or email addresses.
-
-@router.get("/customers")
-async def list_customers(connection: Connection) -> list[PersonOut]:
-    rows = await (await connection.execute("SELECT id, full_name FROM customers ORDER BY id LIMIT 200")).fetchall()
-    return [PersonOut(**row) for row in rows]
-
-
-@router.get("/customers/{customer_id}/recipients")
-async def list_recipients(customer_id: PathId, connection: Connection) -> list[PersonOut]:
-    await _require_customer(customer_id, connection)
-    rows = await (await connection.execute(
-        "SELECT id, full_name FROM recipients WHERE customer_id = %s ORDER BY full_name", (customer_id,)
-    )).fetchall()
-    return [PersonOut(**row) for row in rows]

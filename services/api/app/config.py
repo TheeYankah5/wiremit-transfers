@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     db_user: str = "wiremit_api"
     db_password: str            # no default: the service refuses to start without one
     redis_url: str = "redis://localhost:6379/0"
+    api_key: str = ""           # empty: no key needed (security.py)
 
     # Per caller (IP address).
     rate_limit_create: str = "10/min"

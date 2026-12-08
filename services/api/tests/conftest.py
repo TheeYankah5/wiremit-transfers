@@ -29,7 +29,7 @@ def owner():
 
 @pytest.fixture(autouse=True)
 def fresh_data(owner):
-    owner.execute("TRUNCATE customers, recipients, transfers RESTART IDENTITY")
+    owner.execute("TRUNCATE customers, recipients, transfers RESTART IDENTITY CASCADE")
     owner.execute(SEED)
     redis.from_url(settings.redis_url).flushdb()
 

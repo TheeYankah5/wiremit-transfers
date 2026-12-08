@@ -40,12 +40,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run cp .env.example .env first}
       API_DB_PASSWORD: ${API_DB_PASSWORD:?Run cp .env.example .env first}
       BACKOFFICE_DB_PASSWORD: ${BACKOFFICE_DB_PASSWORD:?Run cp .env.example .env first}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD:?Run cp .env.example .env first}
     volumes:
       - pgdata:/var/lib/postgresql/data
       # PostgreSQL runs these in order, once, when the database is first created.
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
-      - ./db/roles.sh:/docker-entrypoint-initdb.d/03-roles.sh:ro
+      - ./db/wallet.sql:/docker-entrypoint-initdb.d/03-wallet.sql:ro
+      - ./db/roles.sh:/docker-entrypoint-initdb.d/04-roles.sh:ro
       - ./db/queries.sql:/queries.sql:ro
     healthcheck:
       # -h localhost: the first-run setup listens only on a socket, so this waits until schema and data are loaded.

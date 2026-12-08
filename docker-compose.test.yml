@@ -9,10 +9,12 @@ services:
       POSTGRES_PASSWORD: test-only
       API_DB_PASSWORD: test-only-api
       BACKOFFICE_DB_PASSWORD: test-only-backoffice
+      WALLET_DB_PASSWORD: test-only-wallet
     volumes:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
-      - ./db/roles.sh:/docker-entrypoint-initdb.d/03-roles.sh:ro
+      - ./db/wallet.sql:/docker-entrypoint-initdb.d/03-wallet.sql:ro
+      - ./db/roles.sh:/docker-entrypoint-initdb.d/04-roles.sh:ro
     tmpfs: [/var/lib/postgresql/data]
     healthcheck:
       # -h localhost: the image's first-run setup listens only on a socket, so this waits until setup has finished.

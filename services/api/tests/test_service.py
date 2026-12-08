@@ -8,9 +8,9 @@ import pytest
 import redis.asyncio as redis
 
 from app.config import settings
-from app.database import create_pool
 from app.main import app
 from wiremit_common.fees import calculate_fee
+from wiremit_common.kit.database import create_pool
 
 VALID = {"customerId": 1, "recipientId": 1, "amount": 100}
 
@@ -19,7 +19,7 @@ VALID = {"customerId": 1, "recipientId": 1, "amount": 100}
 def broken_database(client):
     """Point the API at a port where nothing is listening."""
     async def broken():
-        pool = create_pool(port=1)
+        pool = create_pool(settings, port=1)
         pool.timeout = 0.3
         await pool.open()
         return pool
@@ -72,7 +72,7 @@ class TestRateLimit:
         monkeypatch.setattr(settings, "rate_limit_create", "1/hour")
         assert [client.post("/transfers", json=VALID).status_code for _ in range(2)] == [201, 429]
         an_hour_later = time.time() + 3601
-        monkeypatch.setattr("app.ratelimit.time", SimpleNamespace(time=lambda: an_hour_later))
+        monkeypatch.setattr("wiremit_common.kit.ratelimit.time", SimpleNamespace(time=lambda: an_hour_later))
         assert client.post("/transfers", json=VALID).status_code == 201
 
     def test_callers_have_separate_allowances(self, client, monkeypatch):
@@ -146,3 +146,16 @@ def test_the_docs_describe_the_errors_we_really_send(client):
     operation = client.get("/openapi.json").json()["paths"]["/transfers"]["post"]
     assert "400" in operation["responses"]
     assert "422" not in operation["responses"]
+
+
+class TestApiKey:
+    def test_not_needed_by_default(self, client):
+        assert client.get("/transfers/1").status_code == 200
+
+    @pytest.mark.parametrize(("sent", "status"), [("right-key", 200), ("wrong-key", 401), (None, 401)])
+    def test_needed_once_it_is_set(self, client, monkeypatch, sent, status):
+        monkeypatch.setattr(settings, "api_key", "right-key")
+        headers = {"X-API-Key": sent} if sent else {}
+        assert client.get("/transfers/1", headers=headers).status_code == status
+        assert client.get("/customers/1/transfers", headers=headers).status_code == status
+        assert client.get("/health").status_code == 200

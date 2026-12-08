@@ -36,6 +36,12 @@ def test_only_pending_can_be_cancelled(client, transfer, set_status, status):
     assert client.get(f"/transfers/{transfer['id']}").json()["status"] == status
 
 
+def test_a_transfer_that_is_being_paid_out_cannot_be_cancelled(client, transfer, owner):
+    owner.execute("UPDATE transfers SET payout_started_at = now() WHERE id = %s", (transfer["id"],))
+    response = client.patch(f"/transfers/{transfer['id']}/cancel")
+    assert (response.status_code, response.json()["code"]) == (409, "being_paid")
+
+
 def test_cancel_a_transfer_that_does_not_exist(client):
     assert client.patch("/transfers/999999/cancel").status_code == 404
 
@@ -85,9 +91,3 @@ class TestCustomerTransfers:
         page = client.get("/customers/1/transfers", params={"limit": 2, "offset": 1})
         assert page.json() == everything[1:3]
         assert page.headers["x-total-count"] == str(len(everything))
-
-
-def test_the_people_lists_give_out_names_only(client):
-    people = client.get("/customers").json() + client.get("/customers/1/recipients").json()
-    assert people
-    assert all(set(person) == {"id", "fullName"} for person in people)

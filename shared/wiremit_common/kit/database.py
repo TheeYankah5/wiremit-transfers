@@ -7,10 +7,8 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from .config import settings
 
-
-def create_pool(**overrides) -> AsyncConnectionPool:
+def create_pool(settings, **overrides) -> AsyncConnectionPool:
     connection = {
         "host": settings.db_host,
         "port": settings.db_port,
@@ -18,7 +16,7 @@ def create_pool(**overrides) -> AsyncConnectionPool:
         "user": settings.db_user,
         "password": settings.db_password,
         "connect_timeout": 3,
-        "application_name": "wiremit-api",
+        "application_name": settings.db_user,
         "options": "-c statement_timeout=5000",     # a runaway query is stopped after 5 seconds
         "row_factory": dict_row,
         **overrides,

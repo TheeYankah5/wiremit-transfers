@@ -6,8 +6,8 @@
 CREATE TABLE customers (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     full_name   TEXT        NOT NULL CHECK (length(trim(full_name)) > 0),
-    email       TEXT        NOT NULL CHECK (position('@' IN email) > 1),
-    phone       TEXT        NOT NULL CHECK (phone ~ '^\+[0-9]{8,15}$'),
+    email       TEXT        CHECK (position('@' IN email) > 1),     -- optional: many customers only have a phone
+    phone       TEXT        NOT NULL UNIQUE CHECK (phone ~ '^\+[0-9]{8,15}$'),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- One account per email address, whatever the capitals.
@@ -40,6 +40,8 @@ CREATE TABLE transfers (
     idempotency_key  TEXT          CHECK (length(idempotency_key) BETWEEN 8 AND 100),
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    -- Set while a payout is on its way to EcoCash, a bank and so on. From then on it is too late to cancel.
+    payout_started_at TIMESTAMPTZ,
 
     -- The recipient must belong to the customer who is paying. A plain foreign key on recipient_id would let
     -- customer A send to customer B's recipient; this one makes that impossible.

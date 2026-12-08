@@ -63,8 +63,3 @@ class QuoteOut(ApiModel):
     amount: Decimal
     fee: Decimal
     total: Decimal
-
-
-class PersonOut(ApiModel):
-    id: int
-    full_name: str
