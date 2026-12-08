@@ -1,0 +1,12 @@
+[project]
+name = "wiremit-common"
+version = "1.0.0"
+description = "Code both Python services share: the fee rule and the rate limiter"
+requires-python = ">=3.12"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["wiremit_common"]
