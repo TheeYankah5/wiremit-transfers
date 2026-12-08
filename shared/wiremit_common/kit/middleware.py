@@ -44,7 +44,7 @@ class RequestContext:
             if message["type"] == "http.response.start":
                 status = message["status"]
                 extra = [*_HEADERS, (b"x-request-id", request_id.encode())]
-                if scope["path"] != "/docs":
+                if not scope["path"].endswith("/docs"):
                     extra.append(_STRICT_CSP)
                 message["headers"] = [*message["headers"], *extra]
             await send(message)
@@ -57,7 +57,7 @@ class RequestContext:
                 raise
             await unexpected(Request(scope))(scope, receive, send_with_headers)
         finally:
-            if scope["path"] != "/health":      # polled every few seconds; it would drown everything else
+            if not scope["path"].endswith("/health"):      # polled every few seconds; it would drown everything else
                 logger.info(json.dumps({
                     "method": scope["method"], "path": scope["path"], "status": status,
                     "ms": round((time.perf_counter() - began) * 1000, 1), "requestId": request_id,

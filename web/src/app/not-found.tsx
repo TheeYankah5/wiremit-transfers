@@ -4,10 +4,12 @@ import { Card, EmptyState } from "@/components/ui";
 
 export default function NotFound() {
   return (
-    <Card>
-      <EmptyState icon={<SearchX className="size-6" />} title="This page isn't here" action={<Link href="/" className="btn-brand">Back to transfers</Link>}>
-        The link may be old, or mistyped.
-      </EmptyState>
-    </Card>
+    <main className="app-canvas grid place-items-center p-6">
+      <Card>
+        <EmptyState icon={<SearchX className="size-6" />} title="This page isn't here" action={<Link href="/" className="btn-brand">Go home</Link>}>
+          The link may be old, or mistyped.
+        </EmptyState>
+      </Card>
+    </main>
   );
 }

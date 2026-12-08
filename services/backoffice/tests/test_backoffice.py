@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.admin.models import LogEntry
+from django.db import connection
 
 from ops.models import Transfer
 from ops.reports import load_queries
@@ -35,6 +36,16 @@ class TestSettling:
         assert (cancelled.status, pending.status) == ("CANCELLED", "PAID")
         assert b"1 marked as PAID" in response.content
         assert b"1 left alone" in response.content
+
+    def test_transfers_made_in_the_app_are_left_to_the_app(self, staff):
+        transfer = Transfer.objects.filter(status="PENDING").first()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO transfer_details (transfer_id, method, receive_currency, rate, receive_amount, stage) "
+                "VALUES (%s, 'CASH', 'USD', 1, 50, 'READY_TO_COLLECT')", [transfer.pk])
+        settle(staff, "mark_paid", [transfer])
+        transfer.refresh_from_db()
+        assert transfer.status == "PENDING"
 
     def test_who_did_it_is_recorded(self, staff, admin_user):
         transfer = Transfer.objects.filter(status="PENDING").first()

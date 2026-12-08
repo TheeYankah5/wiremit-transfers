@@ -55,3 +55,50 @@ class Transfer(models.Model):
 
     def __str__(self):
         return f"Transfer {self.pk}"
+
+
+class TransferDetails(models.Model):
+    """Exists for transfers made in the app. See db/wallet.sql."""
+
+    transfer = models.OneToOneField(Transfer, models.DO_NOTHING, primary_key=True, related_name="details")
+    method = models.TextField()
+    receive_currency = models.TextField()
+    receive_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    stage = models.TextField()
+    note = models.TextField(null=True)
+
+    class Meta:
+        managed = False
+        db_table = "transfer_details"
+        verbose_name_plural = "transfer details"
+
+    def __str__(self):
+        return f"Details of transfer {self.pk}"
+
+
+class LedgerAccount(models.Model):
+    owner = models.TextField()
+    currency = models.TextField()
+    balance = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        managed = False
+        db_table = "ledger_accounts"
+
+    def __str__(self):
+        return f"{self.owner} {self.currency}"
+
+
+class LedgerEntry(models.Model):
+    journal_id = models.BigIntegerField()
+    account = models.ForeignKey(LedgerAccount, models.DO_NOTHING)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        managed = False
+        db_table = "ledger_entries"
+        verbose_name_plural = "ledger entries"
+
+    def __str__(self):
+        return f"Entry {self.pk}"

@@ -13,6 +13,7 @@ reset:          ## Stop everything and delete the data; the next "make up" start
 test:           ## Run every test on a throwaway database
 	docker compose -f docker-compose.test.yml down --volumes
 	docker compose -f docker-compose.test.yml run --build --rm api-tests
+	docker compose -f docker-compose.test.yml run --build --rm wallet-tests
 	docker compose -f docker-compose.test.yml run --build --rm backoffice-tests
 	docker compose -f docker-compose.test.yml down --volumes
 
@@ -21,7 +22,7 @@ lint:           ## Check the Python code
 
 audit:          ## Look for committed secrets and for dependencies with known vulnerabilities
 	docker run --rm -v "$(CURDIR)":/repo:ro ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --no-banner --redact
-	docker run --rm -v "$(CURDIR)":/src:ro python:3.13-slim sh -c 'pip install -q --root-user-action=ignore pip-audit && pip-audit -r /src/services/api/requirements.txt && pip-audit -r /src/services/backoffice/requirements.txt'
+	docker run --rm -v "$(CURDIR)":/src:ro python:3.13-slim sh -c 'pip install -q --root-user-action=ignore pip-audit && for s in api wallet sandbox backoffice; do pip-audit -r /src/services/$$s/requirements.txt || exit 1; done'
 	docker run --rm -v "$(CURDIR)/web":/src:ro -w /src node:22-alpine npm audit --audit-level=high
 
 queries:        ## Run the three queries from Task 1

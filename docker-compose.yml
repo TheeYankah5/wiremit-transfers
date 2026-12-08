@@ -1,8 +1,10 @@
 # The whole system with one command:  docker compose up --build   (first: cp .env.example .env)
 #
 #   browser -> nginx -+-> web         Next.js
-#                     +-> api         FastAPI   -+-> db     PostgreSQL
-#                     +-> backoffice  Django    -+-> redis  rate limits
+#                     +-> api         FastAPI: the brief's endpoints  -+-> db     PostgreSQL
+#                     +-> wallet      FastAPI: the rest               -+-> redis  rate limits, SMS codes
+#                     +-> backoffice  Django
+#                     +-> sandbox     pretend EcoCash, banks, SMS, card issuer and Idswyft
 #
 # Only nginx can be reached from outside, and only from this computer. db and redis sit on a network with no way out.
 name: wiremit
@@ -16,6 +18,23 @@ x-hardened: &hardened
   mem_limit: 512m
   restart: unless-stopped
   logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+x-wallet: &wallet
+  <<: *hardened
+  build: {context: ., dockerfile: services/wallet/Dockerfile}
+  image: wiremit-wallet
+  networks: [edge, data]
+
+x-wallet-env: &wallet-env
+  DB_HOST: db
+  DB_NAME: ${POSTGRES_DB:-wiremit}
+  DB_USER: wiremit_wallet
+  DB_PASSWORD: ${WALLET_DB_PASSWORD:?Run cp .env.example .env first}
+  REDIS_URL: redis://redis:6379/0
+  SECRET_KEY: ${WALLET_SECRET_KEY:?Run cp .env.example .env first}
+  WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Run cp .env.example .env first}
+  IDSWYFT_BASE_URL: ${IDSWYFT_BASE_URL:-}
+  IDSWYFT_API_KEY: ${IDSWYFT_API_KEY:-}
 
 x-backoffice: &backoffice
   <<: *hardened
@@ -82,10 +101,38 @@ services:
       RATE_LIMIT_CREATE: ${RATE_LIMIT_CREATE:-10/min}
       RATE_LIMIT_CANCEL: ${RATE_LIMIT_CANCEL:-20/min}
       RATE_LIMIT_READ: ${RATE_LIMIT_READ:-240/min}
+      API_KEY: ${API_KEY:-}
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [edge, data]
+
+  # Runs once and stops: makes the demo accounts.
+  wallet-setup:
+    <<: *wallet
+    command: ["python", "-m", "app.seed"]
+    environment:
+      <<: *wallet-env
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Run cp .env.example .env first}
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  wallet:
+    <<: *wallet
+    environment: *wallet-env
+    depends_on:
+      wallet-setup: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      sandbox: {condition: service_healthy}
+
+  sandbox:
+    <<: *hardened
+    build: {context: ., dockerfile: services/sandbox/Dockerfile}
+    image: wiremit-sandbox
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Run cp .env.example .env first}
+    networks: [edge]
 
   # Runs once and stops: makes Django's own tables and the first staff login.
   backoffice-setup:
@@ -119,6 +166,7 @@ services:
     ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
     depends_on:
       api: {condition: service_healthy}
+      wallet: {condition: service_healthy}
       backoffice: {condition: service_healthy}
       web: {condition: service_healthy}
     networks: [edge]

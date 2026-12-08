@@ -372,6 +372,24 @@
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes scan-line {
+  0% { top: 6%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { top: 94%; opacity: 0; }
+}
+@keyframes nudge-x {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(var(--nudge, -10px)); }
+}
+@keyframes shutter {
+  0% { opacity: 0; }
+  20% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.animate-scan-line { animation: scan-line 2.4s ease-in-out infinite; }
+.animate-nudge-x { animation: nudge-x 1.1s ease-in-out infinite; }
+.animate-shutter { animation: shutter 0.35s ease-out both; }
 .animate-arrive { animation: arrive 0.35s var(--ease-out-expo) both; }
 
 @media (prefers-reduced-motion: reduce) {

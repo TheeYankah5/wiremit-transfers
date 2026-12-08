@@ -19,6 +19,7 @@ _PLAIN_WORDS = {
     "int_type": "must be a whole number",
     "int_parsing": "must be a whole number",
     "extra_forbidden": "is not a field you can set",
+    "string_pattern_mismatch": "does not look right",
 }
 
 
@@ -47,6 +48,10 @@ async def _invalid_input(request: Request, exc: RequestValidationError):
             continue
         # loc is e.g. ("body", "amount"); a missing body is just ("body",)
         field = ".".join(str(part) for part in error["loc"][1:]) or "body"
+        if error["type"] in ("string_too_short", "string_too_long"):
+            most, limit = ("at least", "min_length") if error["type"] == "string_too_short" else ("at most", "max_length")
+            errors[field] = f"must be {most} {error['ctx'][limit]} characters"
+            continue
         errors[field] = _PLAIN_WORDS.get(error["type"], error["msg"].removeprefix("Value error, "))
     message = "; ".join(text if field == "body" else f"{field}: {text}" for field, text in errors.items())
     return respond(request, 400, "invalid_input", message, errors)

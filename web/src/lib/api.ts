@@ -2,70 +2,135 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+export type Currency = "USD" | "ZWG" | "ZAR" | "GBP";
 export type Status = "PENDING" | "PAID" | "FAILED" | "CANCELLED";
-export type Person = { id: number; fullName: string };
-export type Quote = { amount: string; fee: string; total: string };
-export type Transfer = Quote & { id: number; customerId: number; recipientId: number; status: Status; createdAt: string };
+export type Stage = "AWAITING_PAYMENT" | "IN_REVIEW" | "WAITING_FOR_ACCOUNT" | "WAITING_FOR_ID" | "READY_TO_COLLECT" | "SENDING";
+export type Person = { id: number; role: "CUSTOMER" | "TELLER" | "ADMIN"; customerId: number | null; fullName: string; phone: string; verified: boolean; frozen: boolean };
+export type Method = { code: string; label: string; currencies: Currency[] };
+export type Options = { sandbox: boolean; methods: Method[] };
+export type Wallets = {
+  wallets: { currency: Currency; balance: string }[];
+  limits: { perTransfer: string; perDay: string; perMonth: string; today: string; month: string };
+};
+export type Send = {
+  id: number; recipientName: string; recipientPhone: string; method: string; account: string | null;
+  amount: string; fee: string; total: string; receiveCurrency: Currency; receiveAmount: string; rate: string;
+  status: Status; stage: Stage | null; note: string | null; canCancel: boolean; createdAt: string;
+};
 
 /** An error whose message is fit to show: the API writes them in plain words. */
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    /** Messages for single fields, e.g. { amount: "must be between…" } */
-    public errors: Record<string, string> = {},
+    public code = "error",
   ) {
     super(message);
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PATCH"; body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
+type Requested = { method?: "GET" | "POST" | "PATCH" | "PUT"; body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
 
-async function request<T>(path: string, { method = "GET", body, idempotencyKey, signal }: Options = {}) {
+/** Called when the session has run out. Set by SessionProvider. */
+let onSignedOut = () => {};
+export function whenSignedOut(fn: () => void) {
+  onSignedOut = fn;
+}
+
+export async function api<T = unknown>(path: string, { method, body, idempotencyKey, signal }: Requested = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
   let response: Response;
   try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    response = await fetch(path, {
+      method: method ?? (body === undefined ? "GET" : "POST"),
+      headers,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      signal,
+    });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError("We couldn't reach Wiremit. Check your connection and try again.", 0);
+    throw new ApiError("We couldn't reach Wiremit. Check your connection and try again.", 0, "offline");
   }
   // A crashed proxy answers with an HTML page; treat that as an error without a message.
   const json = await response.json().catch(() => null);
   if (!response.ok || json === null) {
-    throw new ApiError(json?.message ?? "Something went wrong on our side. Please try again.", response.status, json?.errors);
+    if (response.status === 401 && json?.code === "signed_out") onSignedOut();
+    throw new ApiError(readable(json?.message) ?? "Something went wrong on our side. Please try again.", response.status, json?.code);
   }
-  return { data: json as T, total: Number(response.headers.get("X-Total-Count") ?? 0) };
+  return json as T;
 }
 
-export async function api<T>(path: string, options?: Options) {
-  return (await request<T>(path, options)).data;
+/** "recipientPhone: is not a phone number" -> "Recipient phone is not a phone number" */
+function readable(message?: string) {
+  return message?.replace(/(^|; )([a-z][A-Za-z]+): /g, (_, start: string, field: string) => {
+    const words = field.replace(/([A-Z])/g, " $1").toLowerCase();
+    return (start ? ". " : "") + words[0].toUpperCase() + words.slice(1) + " ";
+  });
 }
 
-type Loaded<T> = { path: string; data?: T; total?: number; error?: ApiError };
+type Loaded<T> = { path: string; data?: T; error?: ApiError };
 
-/** Load something when the page opens, and again whenever `path` changes or reload() is called. null = not yet. */
-export function useApi<T>(path: string | null) {
+/**
+ * Load something when the page opens, and again whenever `path` changes, reload() is called, or every `everyMs`.
+ * null = not yet.
+ */
+export function useApi<T>(path: string | null, everyMs?: number) {
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (path === null) return;
     const controller = new AbortController();
-    request<T>(path, { signal: controller.signal }).then(
-      ({ data, total }) => setLoaded({ path, data, total }),
-      (error) => {
-        if (!controller.signal.aborted) setLoaded({ path, error });
-      },
-    );
-    return () => controller.abort(); // a slow old answer must never replace a newer one
-  }, [path, version]);
+    const load = () =>
+      api<T>(path, { signal: controller.signal }).then(
+        (data) => setLoaded({ path, data }),
+        (error) => {
+          // When a repeat fails, keep showing what we have.
+          if (!controller.signal.aborted) setLoaded((old) => (old?.path === path && old.data ? old : { path, error }));
+        },
+      );
+    load();
+    const timer = everyMs ? setInterval(load, everyMs) : undefined;
+    return () => {
+      controller.abort(); // a slow old answer must never replace a newer one
+      clearInterval(timer);
+    };
+  }, [path, version, everyMs]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  // Never show what was loaded for another path, such as the previous customer's transfers.
+  // Never show what was loaded for another path.
   const current = loaded?.path === path ? loaded : null;
-  return { data: current?.data, total: current?.total, error: current?.error, reload };
+  return { data: current?.data, error: current?.error, reload };
+}
+
+/** For a button or form that does something: run(), whether it is busy, and what went wrong. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { run, busy, error, clear: () => setError(null) };
+}
+
+export function useDebounced<T>(value: T, ms = 350) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
 }

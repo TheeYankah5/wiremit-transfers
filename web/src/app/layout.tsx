@@ -2,14 +2,15 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
-import AppShell from "@/components/AppShell";
+import DemoPhone from "@/components/DemoPhone";
+import { SessionProvider } from "@/lib/session";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Wiremit transfers", template: "%s · Wiremit" },
-  description: "Send money to the people you have saved.",
+  title: { default: "Wiremit", template: "%s · Wiremit" },
+  description: "Send money to anyone with a phone number.",
   robots: { index: false },
 };
 
@@ -19,7 +20,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} antialiased`} suppressHydrationWarning>
       <body>
-        <AppShell>{children}</AppShell>
+        <SessionProvider>
+          {children}
+          <DemoPhone />
+        </SessionProvider>
       </body>
     </html>
   );

@@ -14,8 +14,9 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app import security, seed
+from app import main, security, seed
 from app.config import settings
+from app.delivery import chase_once
 from app.main import app
 
 SEED = Path("/db/seed.sql").read_text()
@@ -64,6 +65,8 @@ def fresh_data(owner, quick_passwords):
 
 @pytest.fixture(scope="session")
 def running():
+    # The loop that chases payments would get in the way of resetting the data, so the tests run it by hand (eventually).
+    main.chase = lambda pool, providers: asyncio.sleep(0)
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client
 
@@ -165,13 +168,17 @@ def register(visitor, code_in):
 
 
 @pytest.fixture
-def eventually():
+def eventually(running):
+    """Wait until something is so, chasing payments meanwhile."""
+
     def go(check, seconds=15):
         deadline = time.monotonic() + seconds
         while not (result := check()):
             assert time.monotonic() < deadline, "It never happened"
             time.sleep(0.2)
+            running.portal.call(chase_once, app.state.pool, app.state.providers)
         return result
+
     return go
 
 

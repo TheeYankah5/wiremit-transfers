@@ -8,7 +8,7 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    return ["/quotes", "/customers", "/customers/:path*", "/transfers", "/transfers/:path*"].map((source) => ({ source, destination: `${API}${source}` }));
+    return ["/v1/:path*", "/sandbox/:path*"].map((source) => ({ source, destination: `${API}${source}` }));
   },
   async headers() {
     return [
@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
           // The dev server needs eval for hot reloading, so the policy applies to real builds only.
           ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy", value: CSP }] : []),
         ],

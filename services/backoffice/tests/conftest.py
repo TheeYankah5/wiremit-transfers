@@ -12,6 +12,7 @@ def django_db_setup(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock(), connection.cursor() as cursor:
         cursor.execute(Path("/db/schema.sql").read_text())
         cursor.execute(Path("/db/seed.sql").read_text())
+        cursor.execute(Path("/db/wallet.sql").read_text())
 
 
 @pytest.fixture(autouse=True)
