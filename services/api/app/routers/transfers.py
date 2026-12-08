@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Response
 
 from wiremit_common.fees import calculate_fee
-from wiremit_common.kit.database import Connection
+from wiremit_common.kit.database import Connection, one
 from wiremit_common.kit.errors import ApiError
 from wiremit_common.kit.ratelimit import rate_limit
 
@@ -34,20 +34,22 @@ async def create_transfer(
     Send an `Idempotency-Key` header to make retries safe: repeating a request with the same key returns the first
     transfer instead of paying again.
     """
-    people = await (await connection.execute(
+    people = await one(
+        connection,
         """
         SELECT EXISTS (SELECT 1 FROM customers  WHERE id = %(customer)s)                               AS customer_exists,
                EXISTS (SELECT 1 FROM recipients WHERE id = %(recipient)s AND customer_id = %(customer)s) AS owns_recipient
         """,
         {"customer": body.customer_id, "recipient": body.recipient_id},
-    )).fetchone()
+    )
     if not people["customer_exists"]:
         raise ApiError(400, "unknown_customer", f"Customer {body.customer_id} does not exist")
     if not people["owns_recipient"]:
         raise ApiError(400, "unknown_recipient", f"Recipient {body.recipient_id} does not belong to customer {body.customer_id}")
 
     # The unique constraint decides who is first, so two identical requests at the same moment still make one transfer.
-    row = await (await connection.execute(
+    row = await one(
+        connection,
         f"""
         INSERT INTO transfers (customer_id, recipient_id, amount, fee, idempotency_key)
         VALUES (%s, %s, %s, %s, %s)
@@ -55,13 +57,14 @@ async def create_transfer(
         RETURNING {COLUMNS}
         """,
         (body.customer_id, body.recipient_id, body.amount, calculate_fee(body.amount), idempotency_key),
-    )).fetchone()
+    )
 
-    if row is None:     # this key was used before
-        row = await (await connection.execute(
+    if row is None:  # this key was used before
+        row = await one(
+            connection,
             f"SELECT {COLUMNS} FROM transfers WHERE customer_id = %s AND idempotency_key = %s",
             (body.customer_id, idempotency_key),
-        )).fetchone()
+        )
         if (row["recipient_id"], row["amount"]) != (body.recipient_id, body.amount):
             raise ApiError(409, "idempotency_conflict", "This Idempotency-Key was already used for a different transfer")
         response.headers["Idempotent-Replayed"] = "true"
@@ -72,7 +75,7 @@ async def create_transfer(
 
 @router.get("/transfers/{transfer_id}", dependencies=[Depends(rate_limit("read"))])
 async def get_transfer(transfer_id: PathId, connection: Connection) -> TransferOut:
-    row = await (await connection.execute(f"SELECT {COLUMNS} FROM transfers WHERE id = %s", (transfer_id,))).fetchone()
+    row = await one(connection, f"SELECT {COLUMNS} FROM transfers WHERE id = %s", (transfer_id,))
     if row is None:
         raise ApiError(404, "not_found", f"Transfer {transfer_id} does not exist")
     return TransferOut(**row)
@@ -82,16 +85,17 @@ async def get_transfer(transfer_id: PathId, connection: Connection) -> TransferO
 async def cancel_transfer(transfer_id: PathId, connection: Connection) -> TransferOut:
     # Check and change in one statement. "Read the status, then update it" leaves a gap in which the back office could
     # mark the transfer PAID, and we would cancel money that has already gone.
-    row = await (await connection.execute(
+    row = await one(
+        connection,
         f"""
         UPDATE transfers SET status = 'CANCELLED'
         WHERE id = %s AND status = 'PENDING' AND payout_started_at IS NULL
         RETURNING {COLUMNS}
         """,
         (transfer_id,),
-    )).fetchone()
+    )
     if row is None:
-        current = await (await connection.execute("SELECT status FROM transfers WHERE id = %s", (transfer_id,))).fetchone()
+        current = await one(connection, "SELECT status FROM transfers WHERE id = %s", (transfer_id,))
         if current is None:
             raise ApiError(404, "not_found", f"Transfer {transfer_id} does not exist")
         if current["status"] == "PENDING":

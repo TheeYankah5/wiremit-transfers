@@ -5,10 +5,11 @@ target-version = "py313"
 # Errors, imports, likely bugs, modern syntax, security (S), async mistakes.
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC"]
 # S608 flags any f-string SQL. Ours only ever insert constants from our own code; every value from outside is a parameter.
-ignore = ["S608"]
+# E501 is line length: the formatter sees to that, except for a few long lines of SQL.
+ignore = ["S608", "E501"]
 
 [lint.isort]
 known-first-party = ["app", "wiremit_common", "backoffice", "ops"]
 
 [lint.per-file-ignores]
-"**/test*/**" = ["S101", "S105", "S106"]     # asserts and fake passwords are what tests are made of
+"**/test*/**" = ["S101", "S105", "S106", "S107"]     # asserts and fake passwords are what tests are made of

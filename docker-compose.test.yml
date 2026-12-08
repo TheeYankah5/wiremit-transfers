@@ -55,3 +55,24 @@ services:
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
+
+  sandbox:
+    build: {context: ., dockerfile: services/sandbox/Dockerfile}
+    environment: {WEBHOOK_SECRET: test-only}
+
+  wallet-tests:
+    build: {context: ., dockerfile: services/wallet/Dockerfile, target: test}
+    environment:
+      DB_HOST: db
+      DB_NAME: wiremit_test
+      DB_USER: wiremit_wallet
+      DB_PASSWORD: test-only-wallet
+      POSTGRES_PASSWORD: test-only
+      REDIS_URL: redis://redis:6379/2
+      SECRET_KEY: test-only
+      WEBHOOK_SECRET: test-only
+      DEMO_PASSWORD: demo-password
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      sandbox: {condition: service_healthy}

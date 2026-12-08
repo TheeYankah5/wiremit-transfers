@@ -29,13 +29,13 @@ class ApiError(Exception):
         self.status, self.code, self.message, self.headers = status, code, message, headers
 
 
-def _respond(request: Request, status: int, code: str, message: str, errors: dict | None = None, headers=None) -> JSONResponse:
+def respond(request: Request, status: int, code: str, message: str, errors: dict | None = None, headers=None) -> JSONResponse:
     body = {"code": code, "message": message, "errors": errors or {}, "requestId": request.state.request_id}
     return JSONResponse(body, status_code=status, headers=headers)
 
 
 async def _api_error(request: Request, exc: ApiError):
-    return _respond(request, exc.status, exc.code, exc.message, headers=exc.headers)
+    return respond(request, exc.status, exc.code, exc.message, headers=exc.headers)
 
 
 async def _invalid_input(request: Request, exc: RequestValidationError):
@@ -48,24 +48,24 @@ async def _invalid_input(request: Request, exc: RequestValidationError):
         # loc is e.g. ("body", "amount"); a missing body is just ("body",)
         field = ".".join(str(part) for part in error["loc"][1:]) or "body"
         errors[field] = _PLAIN_WORDS.get(error["type"], error["msg"].removeprefix("Value error, "))
-    message = "; ".join(f"{field}: {text}" for field, text in errors.items())
-    return _respond(request, 400, "invalid_input", message, errors)
+    message = "; ".join(text if field == "body" else f"{field}: {text}" for field, text in errors.items())
+    return respond(request, 400, "invalid_input", message, errors)
 
 
 async def _http_error(request: Request, exc: HTTPException):
     codes = {404: "not_found", 405: "method_not_allowed"}
     # Starlette reports an unreadable body as a 400 HTTPException; everything else keeps its own status.
-    return _respond(request, exc.status_code, codes.get(exc.status_code, "error"), str(exc.detail), headers=exc.headers)
+    return respond(request, exc.status_code, codes.get(exc.status_code, "error"), str(exc.detail), headers=exc.headers)
 
 
 async def _database_down(request: Request, exc: psycopg.OperationalError):
     logger.error("database unavailable: %s", exc)
-    return _respond(request, 503, "unavailable", "The service is temporarily unavailable. Please try again.", headers={"Retry-After": "5"})
+    return respond(request, 503, "unavailable", "The service is temporarily unavailable. Please try again.", headers={"Retry-After": "5"})
 
 
 def unexpected(request: Request) -> JSONResponse:
     """For a bug in our code. The middleware logs the details; the caller never sees them."""
-    return _respond(request, 500, "server_error", "Something went wrong on our side. Please try again.")
+    return respond(request, 500, "server_error", "Something went wrong on our side. Please try again.")
 
 
 def install(app: FastAPI) -> None:

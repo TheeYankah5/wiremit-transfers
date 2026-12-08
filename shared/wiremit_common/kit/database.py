@@ -39,3 +39,13 @@ async def get_connection(request: Request) -> AsyncIterator[AsyncConnection]:
 
 # scope="function" commits before the response is sent, so a client never sees a 201 for a transfer that was not saved.
 Connection = Annotated[AsyncConnection, Depends(get_connection, scope="function")]
+
+
+async def one(connection: AsyncConnection, sql: str, values=()) -> dict | None:
+    """Run a query and return its first row, or None."""
+    return await (await connection.execute(sql, values)).fetchone()
+
+
+async def every(connection: AsyncConnection, sql: str, values=()) -> list[dict]:
+    """Run a query and return all its rows."""
+    return await (await connection.execute(sql, values)).fetchall()

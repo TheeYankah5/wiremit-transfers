@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from wiremit_common.kit.database import Connection
+from wiremit_common.kit.database import Connection, every, one
 from wiremit_common.kit.errors import ApiError
 from wiremit_common.kit.ratelimit import rate_limit
 
@@ -13,7 +13,7 @@ router = APIRouter(tags=["Customers"], dependencies=[Depends(rate_limit("read"))
 
 
 async def _require_customer(customer_id: int, connection) -> None:
-    if not await (await connection.execute("SELECT 1 FROM customers WHERE id = %s", (customer_id,))).fetchone():
+    if not await one(connection, "SELECT 1 FROM customers WHERE id = %s", (customer_id,)):
         raise ApiError(404, "not_found", f"Customer {customer_id} does not exist")
 
 
@@ -32,10 +32,11 @@ async def list_transfers(
     if status:
         where, values = where + " AND status = %s", [*values, status]
 
-    total = await (await connection.execute(f"SELECT count(*) AS n FROM transfers WHERE {where}", values)).fetchone()
-    rows = await (await connection.execute(
+    total = await one(connection, f"SELECT count(*) AS n FROM transfers WHERE {where}", values)
+    rows = await every(
+        connection,
         f"SELECT {COLUMNS} FROM transfers WHERE {where} ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
         [*values, limit, offset],
-    )).fetchall()
+    )
     response.headers["X-Total-Count"] = str(total["n"])
     return [TransferOut(**row) for row in rows]

@@ -150,6 +150,7 @@ CREATE INDEX transfer_details_stage ON transfer_details (stage);
 -- Money coming in from outside: into the sender's wallet, or straight into one transfer.
 CREATE TABLE top_ups (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reference    UUID          NOT NULL UNIQUE DEFAULT gen_random_uuid(),   -- what we call it when we talk to the provider
     customer_id  BIGINT        NOT NULL REFERENCES customers (id),
     transfer_id  BIGINT        UNIQUE REFERENCES transfers (id),
     source       TEXT          NOT NULL CHECK (source IN ('ECOCASH', 'ONEMONEY', 'INNBUCKS', 'OMARI', 'BANK')),
