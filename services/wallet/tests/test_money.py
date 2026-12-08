@@ -42,7 +42,7 @@ class TestSendingToAWallet:
         response = farai.send(recipientName="Tariro Moyo", recipientPhone=TARIRO)
         assert (response.status_code, response.json()["code"]) == (409, "not_enough_money")
         assert farai.usd() == "100.00"
-        assert farai.get("/sends").json() == []
+        assert all(s["method"] is None for s in farai.get("/sends").json())     # only those in seed.sql
 
     def test_the_same_request_ten_times_at_once_pays_once(self, tariro):
         with ThreadPoolExecutor(10) as pool:
@@ -69,6 +69,10 @@ class TestSendingToAWallet:
     def test_a_key_is_needed(self, tariro):
         body = {"recipientName": "Farai Ndlovu", "recipientPhone": FARAI, "amount": "100", "method": "WALLET"}
         assert tariro.post("/sends", body).status_code == 400
+
+    def test_transfers_made_with_the_briefs_api_are_listed_too(self, tariro, owner):
+        ids = {row[0] for row in owner.execute("SELECT id FROM transfers WHERE customer_id = 1")}
+        assert {s["id"] for s in tariro.get("/sends").json()} == ids
 
     def test_nobody_sees_anybody_elses(self, tariro, sign_in):
         sent = tariro.send().json()["id"]

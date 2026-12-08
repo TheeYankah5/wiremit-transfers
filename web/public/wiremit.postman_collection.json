@@ -1,0 +1,1772 @@
+{
+ "info": {
+  "name": "Wiremit",
+  "description": "Run the folders from top to bottom. Set the collection variable `password` to your DEMO_PASSWORD. Signing in sets a cookie, which Postman then sends by itself.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "baseUrl",
+   "value": "http://localhost:8088"
+  },
+  {
+   "key": "password",
+   "value": "demo-password"
+  }
+ ],
+ "item": [
+  {
+   "name": "1. The brief: transfers API",
+   "description": "The five endpoints of the brief. No sign-in.",
+   "item": [
+    {
+     "name": "Health",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/health"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"status is ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Create a transfer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"customerId\": 1,\n  \"recipientId\": 1,\n  \"amount\": 100\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"fee is 3.00\", () => pm.expect(pm.response.json().fee).to.eql(\"3.00\"));",
+         "pm.test(\"status is PENDING\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING\"));",
+         "pm.collectionVariables.set(\"transferId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Invalid: below the minimum",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"customerId\": 1,\n  \"recipientId\": 1,\n  \"amount\": 5\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Invalid: somebody else's recipient",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/transfers",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"customerId\": 1,\n  \"recipientId\": 3,\n  \"amount\": 100\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Get it",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/transfers/{{transferId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Get one that does not exist",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/transfers/999999"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "List a customer's PENDING transfers",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/customers/1/transfers?status=PENDING"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel it",
+     "request": {
+      "method": "PATCH",
+      "header": [],
+      "url": "{{baseUrl}}/transfers/{{transferId}}/cancel"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"status is CANCELLED\", () => pm.expect(pm.response.json().status).to.eql(\"CANCELLED\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel it again: refused",
+     "request": {
+      "method": "PATCH",
+      "header": [],
+      "url": "{{baseUrl}}/transfers/{{transferId}}/cancel"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "2. Customer: wallet",
+   "description": "",
+   "item": [
+    {
+     "name": "Sign in as Tariro, a customer",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000001\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My wallets and limits",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/wallets"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Add money from EcoCash",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/top-ups",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"source\": \"ECOCASH\",\n  \"account\": \"0770000001\",\n  \"currency\": \"USD\",\n  \"amount\": \"200\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"topUpId\", pm.response.json().id);",
+         "pm.collectionVariables.set(\"tries\", 0);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Has it arrived?",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/top-ups/{{topUpId}}",
+      "description": "You have a few seconds to approve it on your (pretend) phone. Send this again until it says PAID."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "const tries = Number(pm.collectionVariables.get(\"tries\")) + 1;",
+         "pm.collectionVariables.set(\"tries\", String(tries));",
+         "if (pm.response.json().status === \"PENDING\" && tries < 20) pm.execution.setNextRequest(\"Has it arrived?\");",
+         "else pm.test(\"It was paid\", () => pm.expect(pm.response.json().status).to.eql(\"PAID\"));"
+        ]
+       }
+      },
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "setTimeout(() => {}, 1000);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What would 50 dollars be in rand?",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/conversions/quote",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"source\": \"USD\",\n  \"target\": \"ZAR\",\n  \"amount\": \"50\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Change 50 dollars into rand",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/conversions",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"source\": \"USD\",\n  \"target\": \"ZAR\",\n  \"amount\": \"50\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My activity",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/activity"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "3. Customer: send money",
+   "description": "",
+   "item": [
+    {
+     "name": "What will it cost?",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends/quote",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"amount\": \"40\",\n  \"receiveCurrency\": \"ZAR\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"fee is 2.00\", () => pm.expect(pm.response.json().fee).to.eql(\"2.00\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Whose number is this?",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/recipients/look-up",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"method\": \"ECOCASH\",\n  \"phone\": \"0780000001\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"status is FOUND\", () => pm.expect(pm.response.json().status).to.eql(\"FOUND\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To somebody with Wiremit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Farai Ndlovu\",\n  \"recipientPhone\": \"0770000002\",\n  \"amount\": \"20\",\n  \"method\": \"WALLET\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"status is PAID\", () => pm.expect(pm.response.json().status).to.eql(\"PAID\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To EcoCash",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Chipo Moyo\",\n  \"recipientPhone\": \"0780000001\",\n  \"amount\": \"20\",\n  \"method\": \"ECOCASH\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"status is PAID\", () => pm.expect(pm.response.json().status).to.eql(\"PAID\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To a bank account, in ZiG",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Chipo Moyo\",\n  \"recipientPhone\": \"0780000001\",\n  \"amount\": \"20\",\n  \"receiveCurrency\": \"ZWG\",\n  \"method\": \"BANK\",\n  \"account\": \"1234567890\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"status is PAID\", () => pm.expect(pm.response.json().status).to.eql(\"PAID\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Straight from OneMoney",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Farai Ndlovu\",\n  \"recipientPhone\": \"0770000002\",\n  \"amount\": \"20\",\n  \"method\": \"WALLET\",\n  \"payFrom\": \"ONEMONEY\",\n  \"payAccount\": \"0710000001\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"stage is AWAITING_PAYMENT\", () => pm.expect(pm.response.json().stage).to.eql(\"AWAITING_PAYMENT\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To somebody without Wiremit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Peter Ncube\",\n  \"recipientPhone\": \"{{stranger}}\",\n  \"amount\": \"30\",\n  \"method\": \"WALLET\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"stage is WAITING_FOR_ACCOUNT\", () => pm.expect(pm.response.json().stage).to.eql(\"WAITING_FOR_ACCOUNT\"));",
+         "pm.collectionVariables.set(\"sendId\", pm.response.json().id);"
+        ]
+       }
+      },
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"stranger\", \"26371\" + String(Date.now()).slice(-6) + \"1\");"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "To an EcoCash number that does not exist",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Nobody Here\",\n  \"recipientPhone\": \"0780000100\",\n  \"amount\": \"20\",\n  \"method\": \"ECOCASH\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My transfers",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/sends"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "4. Teller: pay out cash",
+   "description": "Peter from folder 3 comes to collect, with the code from his SMS and his ID.",
+   "item": [
+    {
+     "name": "Read Peter's SMS",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/sandbox/sms?to=%2B{{stranger}}",
+      "description": "The sandbox keeps every SMS. A real person would read it on their phone."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "const code = pm.response.json()[0].text.match(/\\b\\d{8}\\b/)[0];",
+         "pm.collectionVariables.set(\"claimCode\", code);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sign in as the teller",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000010\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Find the money",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/claims/look-up",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{stranger}}\",\n  \"code\": \"{{claimCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"amount is 30.00\", () => pm.expect(pm.response.json().amount).to.eql(\"30.00\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Wrong name on the ID: refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/claims/pay",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{stranger}}\",\n  \"code\": \"{{claimCode}}\",\n  \"idNumber\": \"63-123456 B 42\",\n  \"nameOnId\": \"Somebody Else\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pay",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/claims/pay",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{stranger}}\",\n  \"code\": \"{{claimCode}}\",\n  \"idNumber\": \"63-123456 B 42\",\n  \"nameOnId\": \"Peter Ncube\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A teller cannot do an admin's work",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/overview"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "5. A new customer",
+   "description": "Opens an account, and has their ID checked at the counter. (To check it with photos instead: POST /v1/identity, or the web app.)",
+   "item": [
+    {
+     "name": "Register",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/register",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"fullName\": \"Rumbi Gwatidzo\",\n  \"phone\": \"{{newPhone}}\",\n  \"password\": \"rumbis-password\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));"
+        ]
+       }
+      },
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"newPhone\", \"26377\" + String(Date.now()).slice(-6) + \"2\");"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Read the code",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/sandbox/sms?to=%2B{{newPhone}}",
+      "description": "The sandbox keeps every SMS. A real person would read it on their phone."
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "const code = pm.response.json()[0].text.match(/\\b\\d{6}\\b/)[0];",
+         "pm.collectionVariables.set(\"smsCode\", code);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Confirm the code",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/register/confirm",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{newPhone}}\",\n  \"code\": \"{{smsCode}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"verified is False\", () => pm.expect(pm.response.json().verified).to.eql(false));",
+         "pm.collectionVariables.set(\"newUserId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "No card before the ID check",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"label\": \"Shopping\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sign in as the teller again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000010\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Check their ID",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/customers/{{newUserId}}/verify",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"idKind\": \"PASSPORT\",\n  \"idNumber\": \"AB{{$randomInt}}{{$timestamp}}\",\n  \"nameOnId\": \"Rumbi Gwatidzo\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"verified is True\", () => pm.expect(pm.response.json().verified).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Take a cash deposit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/customers/{{newUserId}}/deposit",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"currency\": \"USD\",\n  \"amount\": \"100\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "6. Virtual card",
+   "description": "Rumbi's.",
+   "item": [
+    {
+     "name": "Sign in as Rumbi",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"{{newPhone}}\",\n  \"password\": \"rumbis-password\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Make a card",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"label\": \"Subscriptions\",\n  \"monthlyLimit\": \"50\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"cardId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Show its number",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}/reveal",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"password\": \"rumbis-password\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Buy something",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}/test-purchase",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"merchant\": \"Netflix\",\n  \"amount\": \"9.99\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"approved is True\", () => pm.expect(pm.response.json().approved).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Over its limit: refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}/test-purchase",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"merchant\": \"Electronics\",\n  \"amount\": \"49\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"approved is False\", () => pm.expect(pm.response.json().approved).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Freeze it",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"status\": \"FROZEN\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Frozen: refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}/test-purchase",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"merchant\": \"Netflix\",\n  \"amount\": \"1\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"approved is False\", () => pm.expect(pm.response.json().approved).to.eql(false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What I spent",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/cards/{{cardId}}/transactions"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "7. Admin: flags and rules",
+   "description": "",
+   "item": [
+    {
+     "name": "Sign in as Tariro again",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000001\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Send a large amount: stopped",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Idempotency-Key",
+        "value": "{{$guid}}"
+       },
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/sends",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"recipientName\": \"Farai Ndlovu\",\n  \"recipientPhone\": \"0770000002\",\n  \"amount\": \"800\",\n  \"method\": \"WALLET\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+         "pm.test(\"stage is IN_REVIEW\", () => pm.expect(pm.response.json().stage).to.eql(\"IN_REVIEW\"));",
+         "pm.collectionVariables.set(\"flaggedId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Sign in as the admin",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/auth/sign-in",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"phone\": \"0770000011\",\n  \"password\": \"{{password}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Overview",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/overview"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"booksBalance is True\", () => pm.expect(pm.response.json().booksBalance).to.eql(true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Flagged transfers",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/flags"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Stop it: the money goes back",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/flags/{{flaggedId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"decision\": \"REJECT\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Limits, rates and rules",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/rules"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Set the limits",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/limits/UNVERIFIED",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"perTransfer\": \"50\",\n  \"perDay\": \"50\",\n  \"perMonth\": \"100\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Set a rate",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/v1/staff/rates/ZAR",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"perUsd\": \"17.20\",\n  \"marginPercent\": \"1.5\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The team",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/team"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "What staff did",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/v1/staff/audit"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

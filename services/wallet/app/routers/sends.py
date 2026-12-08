@@ -28,11 +28,13 @@ CURRENCIES: dict[str, list[Currency]] = {
     "OMARI": ["USD", "ZWG"],
 }
 
+# Transfers made with the brief's API have no details: nothing is said about how they get there.
 _SENDS = """
-    SELECT t.id, r.full_name AS recipient_name, r.phone AS recipient_phone, d.method, d.account, t.amount, t.fee, t.total, d.receive_currency,
-           d.receive_amount, d.rate, t.status, CASE WHEN t.status = 'PENDING' THEN d.stage END AS stage, d.note,
+    SELECT t.id, r.full_name AS recipient_name, r.phone AS recipient_phone, d.method, d.account, t.amount, t.fee, t.total,
+           coalesce(d.receive_currency, 'USD') AS receive_currency, coalesce(d.receive_amount, t.amount) AS receive_amount,
+           coalesce(d.rate, 1) AS rate, t.status, CASE WHEN t.status = 'PENDING' THEN d.stage END AS stage, d.note,
            t.status = 'PENDING' AND t.payout_started_at IS NULL AS can_cancel, t.created_at
-    FROM transfers t JOIN transfer_details d ON d.transfer_id = t.id JOIN recipients r ON r.id = t.recipient_id
+    FROM transfers t JOIN recipients r ON r.id = t.recipient_id LEFT JOIN transfer_details d ON d.transfer_id = t.id
     WHERE t.customer_id = %s
 """
 

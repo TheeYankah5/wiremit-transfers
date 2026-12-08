@@ -1,6 +1,6 @@
 version: 2
 updates:
-  - {package-ecosystem: pip, directories: [/services/api, /services/backoffice], schedule: {interval: weekly}}
+  - {package-ecosystem: pip, directories: [/services/api, /services/wallet, /services/sandbox, /services/backoffice], schedule: {interval: weekly}}
   - {package-ecosystem: npm, directory: /web, schedule: {interval: weekly}}
-  - {package-ecosystem: docker, directories: [/services/api, /services/backoffice, /web], schedule: {interval: weekly}}
+  - {package-ecosystem: docker, directories: [/services/api, /services/wallet, /services/sandbox, /services/backoffice, /web], schedule: {interval: weekly}}
   - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}}

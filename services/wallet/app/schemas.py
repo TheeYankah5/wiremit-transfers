@@ -77,7 +77,7 @@ class SendOut(ApiModel):
     id: int
     recipient_name: str
     recipient_phone: str
-    method: Method
+    method: Method | None
     account: str | None
     amount: Decimal
     fee: Decimal

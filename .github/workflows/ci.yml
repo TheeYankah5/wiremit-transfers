@@ -66,5 +66,7 @@ jobs:
           curl -fsS -X PATCH "localhost:8088/transfers/$id/cancel" | jq -e '.status == "CANCELLED"'
           test "$(post '{"customerId":1,"recipientId":1,"amount":5}' -o /dev/null -w '%{http_code}')" = 400
           make queries
+      - name: Run the whole Postman collection
+        run: make postman
       - if: failure()
         run: docker compose logs --tail 100

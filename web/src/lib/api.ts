@@ -13,7 +13,7 @@ export type Wallets = {
   limits: { perTransfer: string; perDay: string; perMonth: string; today: string; month: string };
 };
 export type Send = {
-  id: number; recipientName: string; recipientPhone: string; method: string; account: string | null;
+  id: number; recipientName: string; recipientPhone: string; method: string | null; account: string | null;
   amount: string; fee: string; total: string; receiveCurrency: Currency; receiveAmount: string; rate: string;
   status: Status; stage: Stage | null; note: string | null; canCancel: boolean; createdAt: string;
 };

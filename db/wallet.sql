@@ -219,7 +219,7 @@ CREATE TABLE risk_rules (
     large_amount   NUMERIC(12,2) NOT NULL CHECK (large_amount > 0),     -- this much or more in one transfer
     many_per_hour  INTEGER       NOT NULL CHECK (many_per_hour > 0)     -- this many transfers or more within an hour
 );
-INSERT INTO risk_rules (large_amount, many_per_hour) VALUES (800, 5);
+INSERT INTO risk_rules (large_amount, many_per_hour) VALUES (800, 20);
 
 -- Sample exchange rates, for admins to change. Wiremit keeps the margin.
 CREATE TABLE fx_rates (

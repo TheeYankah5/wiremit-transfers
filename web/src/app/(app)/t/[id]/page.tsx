@@ -24,7 +24,7 @@ function explain(s: Send): string {
     case "PAID": return `${first} has ${formatMoney(s.receiveAmount, s.receiveCurrency)}.`;
     case "FAILED": return `${s.note ?? "It did not work"}. You have not been charged; anything you paid is in your wallet.`;
     case "CANCELLED": return "You cancelled this transfer. Anything you paid is back in your wallet.";
-    default: return "";
+    default: return "It is waiting to be paid out.";
   }
 }
 
@@ -56,7 +56,7 @@ export default function TransferPage() {
                 rows={[
                   ["You sent", formatMoney(s.amount)], ["Fee", formatMoney(s.fee)], ["Total", formatMoney(s.total)],
                   ...(s.receiveCurrency !== "USD" ? ([["Rate", `$1 = ${formatMoney(s.rate, s.receiveCurrency)}`]] as [string, string][]) : []),
-                  ["They get it", `${options?.methods.find((m) => m.code === s.method)?.label ?? s.method}${s.account ? ` ${s.account}` : ""}`],
+                  ...(s.method ? ([["They get it", `${options?.methods.find((m) => m.code === s.method)?.label ?? s.method}${s.account ? ` ${s.account}` : ""}`]] as [string, string][]) : []),
                   ["Their phone", s.recipientPhone], ["Sent", formatDate(s.createdAt)], ["Transfer number", `#${s.id}`],
                 ]}
               />

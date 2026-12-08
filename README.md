@@ -2,6 +2,9 @@
 
 Customers send USD to recipients they have saved. The fee is 3%, and at least $2.00.
 
+This repository has two parts. **The brief** (Tasks 1 to 4) stands on its own in `db/schema.sql`, `shared/`, and
+`services/api/`. **Beyond the brief** is a wallet app built on top of it: see [How the wallet works](docs/how-it-works.md).
+
 ## Start it
 
 You need [Docker](https://docs.docker.com/get-docker/).
@@ -16,8 +19,20 @@ The first start takes a few minutes. It loads the schema and sample data by itse
 | Open | What it is |
 |---|---|
 | http://localhost:8088 | Web app |
-| http://localhost:8088/docs | API documentation, where you can try each endpoint |
+| http://localhost:8088/docs | The brief's API in Swagger, where you can try each endpoint |
+| http://localhost:8088/developers | All API documentation, and the Postman collection |
 | http://localhost:8088/backoffice/ | Staff back office. The login is in `.env` |
+
+Sign in to the web app with one of these. The password is `DEMO_PASSWORD` in `.env`.
+
+| Phone | Who |
+|---|---|
+| 0770000001 | Tariro, a customer with money and a checked ID |
+| 0770000005 | Nyasha, a new customer |
+| 0770000010 | A teller |
+| 0770000011 | An admin |
+
+Codes and other messages appear under **Demo SMS**, at the bottom right.
 
 `make up` does the same with random passwords. `make reset` goes back to the sample data.
 
@@ -31,7 +46,8 @@ curl -X PATCH localhost:8088/transfers/14/cancel
 curl 'localhost:8088/customers/1/transfers?status=PENDING'
 ```
 
-`make queries` runs the three SQL queries. `make demo` walks through everything, including the rate limit.
+`make queries` runs the three SQL queries. `make demo` walks through the brief, including the rate limit. `make postman`
+runs the Postman collection, which covers the wallet too.
 
 ## Run the tests
 
@@ -48,12 +64,12 @@ what most need testing. GitHub Actions runs the same command on every push.
 flowchart LR
     browser([Browser]) --> nginx
     nginx --> web[web<br/>Next.js]
-    nginx --> api[api<br/>FastAPI]
+    nginx --> api[api<br/>FastAPI<br/>the brief]
+    nginx --> wallet[wallet<br/>FastAPI]
     nginx --> backoffice[backoffice<br/>Django]
-    api --> db[(PostgreSQL)]
-    backoffice --> db
-    api --> redis[(Redis)]
-    backoffice --> redis
+    api & wallet & backoffice --> db[(PostgreSQL)]
+    api & wallet & backoffice --> redis[(Redis)]
+    wallet <--> sandbox[sandbox<br/>pretend EcoCash, banks,<br/>SMS, cards, Idswyft]
 ```
 
 | Folder | What is in it |
@@ -61,11 +77,14 @@ flowchart LR
 | [db/](db/) | Task 1: [schema.sql](db/schema.sql), [seed.sql](db/seed.sql), [queries.sql](db/queries.sql), and the database logins |
 | [shared/](shared/) | Task 2: [the fee calculation](shared/wiremit_common/fees.py), and the rate limiter |
 | [services/api/](services/api/) | Task 3: the API |
-| [services/backoffice/](services/backoffice/) | Staff mark transfers PAID or FAILED, and see the three queries as a report |
+| [services/backoffice/](services/backoffice/) | Staff settle the brief's transfers, see the three queries as a report, and look through the ledger |
+| [services/wallet/](services/wallet/) | Beyond the brief: accounts, ID checks, sending, currencies, cards, tellers and admins |
+| [services/sandbox/](services/sandbox/) | Beyond the brief: stand-ins for the companies Wiremit would connect to |
 | [web/](web/) | The web app |
 
-The API and the back office are separate because they have different users and different risks. Customers' traffic
-cannot slow down or reach the staff tools, and each has a database login that can do only its own job.
+The services are separate because they have different users and different risks. Each has a database login that can do
+only its own job. They do share one database, so strictly they are not independent microservices; at this size, keeping
+money in one place, under one set of rules, is worth more.
 
 ## Where I focused
 
@@ -89,6 +108,9 @@ where the time went:
 ## Security
 
 - **Rate limits:** nginx per IP address, then Redis per action (10 new transfers a minute, 5 sign-in attempts a minute).
+- **Money:** services move it only through one database function, which refuses anything that does not balance.
+- **Sign-in:** slow password hashes, hashed sessions, and cookies that scripts and other sites cannot use.
+- **Privacy:** ID photos, selfies and card numbers are never stored.
 - **Network:** only nginx can be reached. PostgreSQL and Redis are on a network with no way out.
 - **Database:** the API's login cannot delete anything or change an amount.
 - **Containers:** no root, read-only disk, no Linux privileges.
@@ -96,19 +118,20 @@ where the time went:
 
 ## Assumptions
 
-- There is no customer sign-in, because the brief does not mention one. The web app lets you pick a customer instead.
+- The brief's five endpoints need no sign-in, because the brief does not mention one. Set `API_KEY` in `.env` to require a
+  key. The wallet app always needs a sign-in.
 - Query (b) leaves out FAILED and CANCELLED transfers, because no money moved. Months follow Harare time.
 - In query (c), any transfer counts as "sent", even a cancelled one.
 - An unknown customer or recipient in `POST /transfers` is invalid input, so it returns 400. An unknown customer in
   `GET /customers/{id}/transfers` returns 404.
 - Amounts are returned as text (`"3.00"`), because many clients read JSON numbers as floats.
-- I added `GET /quotes`, `GET /customers` and `GET /customers/{id}/recipients` for the web app.
+- I added `GET /quotes`, which says what a transfer would cost.
 
 ## What I would do next
 
-1. **Customer sign-in.** Today anyone who can reach the API can see and cancel any transfer, so it must not go live
-   without this.
-2. HTTPS, with a real domain.
-3. Really paying out: send transfers to a payment provider and record its answer, instead of staff marking them by hand.
-4. Schema migrations. `schema.sql` creates a new database but cannot upgrade an existing one.
-5. Metrics and an alert when transfers stay PENDING for over an hour.
+1. **Real providers.** EcoCash, banks, SMS and cards are all pretend. The sandbox shows everyone's SMS codes to anyone who
+   can open it, so it must never be on the internet.
+2. **Two-step sign-in for staff**, and a second person to approve large decisions.
+3. HTTPS, with a real domain.
+4. Schema migrations. The `.sql` files create a new database but cannot upgrade an existing one.
+5. Metrics, and an alert when transfers stay PENDING for over an hour or the books do not balance.

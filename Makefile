@@ -1,4 +1,4 @@
-.PHONY: up down reset test lint audit queries demo logs
+.PHONY: up down reset test lint audit queries demo postman logs
 
 up:             ## Start everything, then open http://localhost:8088
 	@./scripts/init-env.sh
@@ -30,6 +30,10 @@ queries:        ## Run the three queries from Task 1
 
 demo:           ## Walk through the API: create, invalid, cancel, queries, rate limit
 	@./scripts/demo.sh
+
+postman:        ## Run the Postman collection against the running service
+	@docker run --rm --network wiremit_edge -v "$(CURDIR)/web/public":/etc/newman:ro postman/newman:alpine run wiremit.postman_collection.json \
+		--env-var baseUrl=http://nginx:8080 --env-var "password=$$(grep '^DEMO_PASSWORD=' .env | cut -d= -f2-)"
 
 logs:
 	docker compose logs --follow --tail 50

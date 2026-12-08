@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     idswyft_api_key: str = ""
 
     rate_limit_read: str = "240/min"
-    rate_limit_money: str = "20/min"
+    rate_limit_money: str = "60/min"
     rate_limit_auth: str = "30/min"  # per IP address
     rate_limit_sign_in: str = "5/min"  # per phone number
     rate_limit_sms_code: str = "5/hour"  # per phone number
