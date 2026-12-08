@@ -216,7 +216,7 @@
   }
   .btn-brand {
     color: #fff;
-    background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
+    background: linear-gradient(135deg, #166534 0%, #15803d 100%);
     box-shadow: 0 4px 12px rgb(22 163 74 / 0.25);
   }
   .btn-brand:hover:not(:disabled) {
@@ -246,6 +246,11 @@
     color: #b91c1c;
     background: #fef2f2;
     border: 1px solid #fecaca;
+  }
+  .dark .btn-danger {
+    color: #f87171;
+    background: rgb(239 68 68 / 0.12);
+    border-color: rgb(239 68 68 / 0.3);
   }
   .btn-brand:disabled,
   .btn-glass:disabled,

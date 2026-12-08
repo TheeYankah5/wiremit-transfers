@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and test (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make lint
+      # The same command as on a laptop: real PostgreSQL and Redis, in containers.
+      - run: make test
+
+  web:
+    name: Lint and build (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: {run: {working-directory: web}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  security:
+    name: Secrets and vulnerable dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}      # the whole history: a secret deleted later is still a leaked secret
+      - run: make audit
+
+  smoke:
+    name: Start everything from the README
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [test, web]
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose up --build --detach --wait
+      - name: Create a transfer, cancel it, and be refused a bad one
+        run: |
+          set -euo pipefail
+          post() { curl -sS -X POST localhost:8088/transfers -H 'Content-Type: application/json' -d "$1" "${@:2}"; }
+          curl -fsS localhost:8088/health
+          curl -fsS -o /dev/null localhost:8088/
+          curl -fsS -o /dev/null localhost:8088/backoffice/login/
+          id=$(post '{"customerId":1,"recipientId":1,"amount":100}' --fail | jq -e 'select(.fee == "3.00" and .status == "PENDING") | .id')
+          curl -fsS -X PATCH "localhost:8088/transfers/$id/cancel" | jq -e '.status == "CANCELLED"'
+          test "$(post '{"customerId":1,"recipientId":1,"amount":5}' -o /dev/null -w '%{http_code}')" = 400
+          make queries
+      - if: failure()
+        run: docker compose logs --tail 100

@@ -26,10 +26,10 @@ INSERT INTO transfers (customer_id, recipient_id, amount, fee, status, created_a
 SELECT v.customer_id, v.recipient_id, v.amount, v.fee, v.status, v.created_at
 FROM m, LATERAL (VALUES
     -- last month and before
-    (1, 1,  250.00,  7.50, 'PAID',      m.start - interval '40 days'),
-    (2, 3,  100.00,  3.00, 'PAID',      m.start - interval '20 days'),
-    (3, 4,   66.67,  2.00, 'FAILED',    m.start - interval '12 days'),
-    (1, 2,   80.00,  2.40, 'CANCELLED', m.start - interval '5 days'),
+    (1, 1,  250.00,  7.50, 'PAID',      m.start - interval '39 days 14 hours'),
+    (2, 3,  100.00,  3.00, 'PAID',      m.start - interval '19 days 9 hours'),
+    (3, 4,   66.67,  2.00, 'FAILED',    m.start - interval '11 days 6 hours'),
+    (1, 2,   80.00,  2.40, 'CANCELLED', m.start - interval '4 days 13 hours'),
     -- earlier this month
     (1, 1,  500.00, 15.00, 'PAID',      m.start + (now() - m.start) * 0.10),
     (3, 5, 1000.00, 30.00, 'PAID',      m.start + (now() - m.start) * 0.20),

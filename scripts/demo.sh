@@ -34,7 +34,7 @@ call GET "/customers/1/transfers?status=PENDING"
 step "8. The three queries"
 make -s queries
 
-step "9. Rate limit: 15 invalid transfers in a row (10 a minute are allowed)"
+step "9. Rate limit: 15 more in a row (10 a minute are allowed, counting the ones above)"
 for _ in $(seq 15); do
     curl -s -o /dev/null -w '%{http_code} ' -X POST "$API/transfers" -H 'Content-Type: application/json' -d '{"customerId":1,"recipientId":1,"amount":1}'
 done

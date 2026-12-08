@@ -36,7 +36,9 @@ def rate_limit(scope: str):
         decision = ratelimit.Decision.from_script(result, rate)
         if not decision.allowed:
             headers = decision.headers()
-            raise ApiError(429, "rate_limited", f"Too many requests. Try again in {headers['Retry-After']} seconds.", headers)
+            wait = headers["Retry-After"]
+            message = f"Too many requests. Try again in {wait} second{'' if wait == '1' else 's'}."
+            raise ApiError(429, "rate_limited", message, headers)
         response.headers.update(decision.headers())
 
     return check
