@@ -24,6 +24,6 @@ FROM base AS runtime
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin app
 USER app
 EXPOSE 8000
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
+HEALTHCHECK --interval=30s --start-period=60s --start-interval=2s --timeout=5s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/backoffice/health', timeout=5)"]
 CMD ["gunicorn", "backoffice.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2", "--worker-tmp-dir", "/dev/shm", "--no-control-socket"]

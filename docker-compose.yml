@@ -71,8 +71,9 @@ services:
     healthcheck:
       # -h localhost: the first-run setup listens only on a socket, so this waits until schema and data are loaded.
       test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d ${POSTGRES_DB:-wiremit}"]
-      interval: 2s
-      retries: 60
+      interval: 30s
+      start_period: 120s
+      start_interval: 2s
     security_opt: ["no-new-privileges:true"]
     networks: [data]
     restart: unless-stopped
@@ -82,8 +83,9 @@ services:
     command: ["redis-server", "--save", "", "--maxmemory", "64mb"]     # only holds rate-limit counters: nothing to save
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 2s
-      retries: 30
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
     security_opt: ["no-new-privileges:true"]
     networks: [data]
     restart: unless-stopped
