@@ -15,7 +15,10 @@ export default function CounterPage() {
     <>
       <PageHeader title="Counter" subtitle="For people who come to you." />
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Vouchers />
+        <div className="space-y-6">
+          <Vouchers />
+          <WalkIn />
+        </div>
         <div className="space-y-6">
           <Card className="p-5 sm:p-6">
             <h2 className="text-[17px] font-semibold">Cash out: withdraw</h2>
@@ -24,7 +27,6 @@ export default function CounterPage() {
           </Card>
           <PayOut />
         </div>
-        <WalkIn />
       </div>
     </>
   );

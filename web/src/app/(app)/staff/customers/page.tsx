@@ -7,7 +7,7 @@ import ProfileRows from "@/components/ProfileRows";
 import { Alert, Card, Choice, Dialog, EmptyState, Field, Load, PageHeader, Rows, Submit } from "@/components/ui";
 import { api, useAction, useApi, useDebounced, type Profile } from "@/lib/api";
 import { usePerson } from "@/lib/session";
-import { CURRENCY_NAMES, formatMoney } from "@/lib/utils";
+import { CURRENCY_NAMES, formatDay, formatMoney } from "@/lib/utils";
 
 type Customer = { id: number; fullName: string; phone: string; verified: boolean; frozen: boolean; identity: string | null };
 
@@ -159,7 +159,7 @@ function Withdraw({ customer, onClose }: { customer: Customer; onClose: () => vo
               {(d) => (
                 <div className="rounded-xl bg-surface-alt px-4 py-2 text-[13px]">
                   <p className="font-semibold text-primary">Compare with their ID</p>
-                  <Rows rows={[["Name", d.details?.fullName ?? d.fullName], ["ID number", d.details?.idNumber ?? "Not on record"], ["Date of birth", d.details?.dateOfBirth ?? "Not on record"]]} />
+                  <Rows rows={[["Name", d.details?.fullName ?? d.fullName], ["ID number", d.details?.idNumber ?? "Not on record"], ["Date of birth", d.details?.dateOfBirth ? formatDay(d.details.dateOfBirth) : "Not on record"]]} />
                 </div>
               )}
             </Load>

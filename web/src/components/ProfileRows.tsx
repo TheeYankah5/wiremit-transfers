@@ -14,7 +14,7 @@ export default function ProfileRows({ profile: p }: { profile: Profile }) {
     <Rows
       rows={[
         ["Full name", p.fullName],
-        ["Name on the ID", d?.fullName ?? none],
+        ...(d?.fullName ? ([["Name on the ID", d.fullName]] as [string, string][]) : []),
         [d ? `${KINDS[d.idKind]} number` : "ID number", d?.idNumber ? <span key="n" className="font-mono">{d.idNumber}</span> : none],
         ["Date of birth", day(d?.dateOfBirth)],
         ["Place of birth", d?.placeOfBirth ?? none],
