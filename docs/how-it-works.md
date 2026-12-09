@@ -131,3 +131,15 @@ IDSWYFT_API_KEY=...
 ```
 
 `make idswyft-check` says whether it worked.
+
+## Security
+
+- **Rate limits:** nginx per IP address, then Redis per action (10 new transfers a minute, 5 sign-in attempts a minute).
+- **Money:** services move it only through one database function, which refuses anything that does not balance.
+- **Sign-in:** slow password hashes, hashed sessions, and cookies that scripts and other sites cannot use.
+- **Privacy:** ID photos, selfies and card numbers are never stored. What an ID says is encrypted.
+- **Withdrawals:** always need a one-time code from the customer's own phone.
+- **Network:** only nginx can be reached. PostgreSQL and Redis are on a network with no way out.
+- **Database:** each service has its own login. The API's cannot delete anything or change an amount.
+- **Containers:** no root, read-only disk, no Linux privileges.
+- **Secrets:** only in `.env`, which is not committed. CI scans the whole history for leaks.
