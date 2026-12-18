@@ -1,5 +1,5 @@
 # The back office. Build from the repository root:  docker build -f services/backoffice/Dockerfile .
-FROM python:3.13-slim AS base
+FROM python:3.15-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
 WORKDIR /app
 COPY services/backoffice/requirements.txt .
